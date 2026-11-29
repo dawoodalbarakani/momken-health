@@ -32,7 +32,7 @@ The backend accepts the fixed development code only when `APP_ENV=development`. 
 
 ## Current scope
 
-This app currently implements the Phase 1 phone-authentication entry flow only. No APK or release artifact is produced as part of this task.
+The Android app currently implements phone OTP authentication and the session-bound personal health profile flow. Development APKs are built explicitly for testing; production releases require a configured production API endpoint and signing key.
 
 ### Patient profile
 

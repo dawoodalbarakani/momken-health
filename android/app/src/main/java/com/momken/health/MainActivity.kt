@@ -60,12 +60,12 @@ private val Muted=Color(0xFF657581)
        }
        AuthStep.OTP->{
         Text("تحقق من رقمك",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink);Spacer(Modifier.height(8.dp))
-        Text("أدخل الرمز المكوّن من 6 أرقام الذي أرسلناه إلى \${state.phone}",fontSize=14.sp,color=Muted)
+        Text("أدخل الرمز المكوّن من 6 أرقام الذي أرسلناه إلى ${state.phone}",fontSize=14.sp,color=Muted)
         Spacer(Modifier.height(20.dp))
         OutlinedTextField(value=state.otp,onValueChange=vm::onOtpChanged,modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("000000")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),shape=RoundedCornerShape(14.dp))
         if(BuildConfig.DEBUG&&BuildConfig.DEV_OTP_HINT.isNotBlank()){
          Spacer(Modifier.height(12.dp));Surface(color=Color(0xFFEAF6F3),shape=RoundedCornerShape(12.dp)){
-          Column(Modifier.fillMaxWidth().padding(12.dp)){Text("وضع التطوير",fontWeight=FontWeight.Bold,color=Teal,fontSize=12.sp);Text("رمز الاختبار: \${BuildConfig.DEV_OTP_HINT}",fontWeight=FontWeight.SemiBold,color=Ink,fontSize=16.sp)}
+          Column(Modifier.fillMaxWidth().padding(12.dp)){Text("وضع التطوير",fontWeight=FontWeight.Bold,color=Teal,fontSize=12.sp);Text("رمز الاختبار: ${BuildConfig.DEV_OTP_HINT}",fontWeight=FontWeight.SemiBold,color=Ink,fontSize=16.sp)}
          }
         }
         Spacer(Modifier.height(18.dp));PrimaryAction("تأكيد الرمز",state.loading,vm::verifyOtp)
@@ -74,7 +74,7 @@ private val Muted=Color(0xFF657581)
        AuthStep.SIGNED_IN->{
         Text("ملفي الصحي",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
         Spacer(Modifier.height(6.dp));Text("معلوماتك الأساسية وسجلّك الصحي الشخصي",fontSize=13.sp,color=Muted)
-        Spacer(Modifier.height(8.dp));Text("حساب المريض: \${state.session?.userId.orEmpty()}",fontSize=11.sp,color=Muted)
+        Spacer(Modifier.height(8.dp));Text("حساب المريض: ${state.session?.userId.orEmpty()}",fontSize=11.sp,color=Muted)
         if(state.profileLoading){Spacer(Modifier.height(12.dp));LinearProgressIndicator(Modifier.fillMaxWidth())}
         Spacer(Modifier.height(16.dp));ProfileField("الاسم الكامل",state.profile.fullName){v->vm.updateProfile{it.copy(fullName=v)}}
         ProfileField("تاريخ الميلاد (YYYY-MM-DD)",state.profile.dateOfBirth){v->vm.updateProfile{it.copy(dateOfBirth=v)}}

@@ -5,6 +5,14 @@ plugins {
 android {
  namespace 'com.momken.health'
  compileSdk 36
+ splits {
+  abi {
+   enable true
+   reset()
+   include 'arm64-v8a'
+   universalApk false
+  }
+ }
  defaultConfig {
   applicationId 'com.momken.health'
   minSdk 26
