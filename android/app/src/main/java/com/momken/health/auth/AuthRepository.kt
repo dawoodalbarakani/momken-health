@@ -17,6 +17,13 @@ data class PatientProfile(
     val allergies: String = "", val conditions: String = ""
 )
 
+data class HealthMeasurement(val value:Double,val unit:String,val measuredAt:String)
+data class HealthDashboard(
+    val hasProfile:Boolean=false,val fullName:String="",val bloodType:String="",val heightCm:Double?=null,val weightKg:Double?=null,val bmi:Double?=null,
+    val allergies:String="",val conditions:String="",val medicalRecordCount:Int=0,val latestMeasurementAt:String="",val measurements:Map<String,HealthMeasurement> = emptyMap()
+)
+data class MedicalRecord(val id:String,val title:String,val recordType:String,val facility:String,val clinician:String,val date:String,val summary:String)
+
 class AuthRepository(private val sessions: SessionStore, private val client: OkHttpClient = defaultClient()) {
     suspend fun requestOtp(phone: String) = withContext(Dispatchers.IO) {
         val body = JSONObject().put("phone", phone).toString()
@@ -60,6 +67,16 @@ class AuthRepository(private val sessions: SessionStore, private val client: OkH
             val raw=response.body.string().orEmpty(); if(response.code!=200) throw ApiException(response.code,errorCode(raw))
             val j=JSONObject(raw); p.copy(userId=j.optString("user_id"))
         }
+    }
+
+    suspend fun getDashboard(token:String):HealthDashboard = withContext(Dispatchers.IO) {
+        val request=Request.Builder().url(BuildConfig.API_BASE_URL.trimEnd('/')+"/v1/patient/dashboard").header("Authorization","Bearer $token").get().build()
+        client.newCall(request).execute().use { response -> val raw=response.body.string().orEmpty();if(response.code!=200)throw ApiException(response.code,errorCode(raw));val j=JSONObject(raw)
+            HealthDashboard(j.optBoolean("has_profile"),j.optString("full_name"),j.optString("blood_type"),j.nullableDouble("height_cm"),j.nullableDouble("weight_kg"),j.nullableDouble("bmi"),j.optString("allergies"),j.optString("conditions"),j.optInt("medical_record_count"),j.optString("latest_measurement_at"), j.optJSONObject("measurements")?.let { obj -> obj.keys().asSequence().associateWith { key -> val m=obj.getJSONObject(key); HealthMeasurement(m.optDouble("value"),m.optString("unit"),m.optString("measured_at")) } } ?: emptyMap()) }
+    }
+    suspend fun getMedicalRecords(token:String):List<MedicalRecord> = withContext(Dispatchers.IO) {
+        val request=Request.Builder().url(BuildConfig.API_BASE_URL.trimEnd('/')+"/v1/patient/records").header("Authorization","Bearer $token").get().build()
+        client.newCall(request).execute().use { response -> val raw=response.body.string().orEmpty();if(response.code!=200)throw ApiException(response.code,errorCode(raw));val a=org.json.JSONArray(raw);(0 until a.length()).map { i->val j=a.getJSONObject(i);MedicalRecord(j.optString("id"),j.optString("title"),j.optString("record_type"),j.optString("facility"),j.optString("clinician"),j.optString("record_date"),j.optString("summary")) } }
     }
 
     suspend fun logout(token: String) = withContext(Dispatchers.IO) {
@@ -108,3 +125,5 @@ class ApiException(val status: Int, val apiCode: String) : IOException(
         else -> "تعذّر الاتصال بالخادم ($status)"
     }
 )
+
+private fun JSONObject.nullableDouble(key:String):Double? = if(isNull(key)||!has(key)) null else optDouble(key)

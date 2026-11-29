@@ -8,7 +8,7 @@ import kotlinx.coroutines.launch
 
 data class AuthUiState(
  val phone:String="",val otp:String="",val step:AuthStep=AuthStep.PHONE,
- val loading:Boolean=false,val message:String?=null,val error:String?=null,val session:UserSession?=null, val profile:PatientProfile=PatientProfile(), val profileLoading:Boolean=false, val profileSaved:Boolean=false
+ val loading:Boolean=false,val message:String?=null,val error:String?=null,val session:UserSession?=null, val profile:PatientProfile=PatientProfile(), val profileLoading:Boolean=false, val profileSaved:Boolean=false, val dashboard:HealthDashboard=HealthDashboard(), val records:List<MedicalRecord> = emptyList(), val healthDataLoading:Boolean=false
 )
 enum class AuthStep { PHONE, OTP, SIGNED_IN }
 
@@ -17,9 +17,13 @@ class AuthViewModel(private val repository:AuthRepository,private val sessions:S
  private val mutable=MutableStateFlow(AuthUiState(step=if(restoredSession!=null) AuthStep.SIGNED_IN else AuthStep.PHONE,session=restoredSession))
  val state=mutable.asStateFlow()
  init { restoredSession?.let { loadProfile(it) } }
- private fun loadProfile(session:UserSession) { mutable.value=mutable.value.copy(profileLoading=true,error=null); viewModelScope.launch { runCatching { repository.getPatientProfile(session.accessToken) }.onSuccess { mutable.value=mutable.value.copy(profile=it,profileLoading=false) }.onFailure { mutable.value=mutable.value.copy(profileLoading=false,error=it.message?:"تعذّر تحميل الملف الصحي") } } }
+ private fun loadProfile(session:UserSession) { mutable.value=mutable.value.copy(profileLoading=true,healthDataLoading=true,error=null); viewModelScope.launch {
+  runCatching { repository.getPatientProfile(session.accessToken) }.onSuccess { mutable.value=mutable.value.copy(profile=it,profileLoading=false) }.onFailure { mutable.value=mutable.value.copy(profileLoading=false,error=it.message?:"تعذّر تحميل الملف الصحي") }
+  runCatching { Pair(repository.getDashboard(session.accessToken),repository.getMedicalRecords(session.accessToken)) }.onSuccess { (dashboard,records)->mutable.value=mutable.value.copy(dashboard=dashboard,records=records,healthDataLoading=false) }.onFailure { mutable.value=mutable.value.copy(healthDataLoading=false,error=it.message?:"تعذّر تحميل البيانات الصحية") }
+ } }
  fun updateProfile(transform:(PatientProfile)->PatientProfile) { mutable.value=mutable.value.copy(profile=transform(mutable.value.profile),profileSaved=false,error=null) }
- fun saveProfile() { val session=mutable.value.session ?: return; mutable.value=mutable.value.copy(profileLoading=true,error=null,message=null); viewModelScope.launch { runCatching { repository.savePatientProfile(session.accessToken,mutable.value.profile) }.onSuccess { mutable.value=mutable.value.copy(profile=it,profileLoading=false,profileSaved=true,message="تم حفظ ملفك الصحي") }.onFailure { mutable.value=mutable.value.copy(profileLoading=false,error=it.message?:"تعذّر حفظ الملف الصحي") } } }
+ fun saveProfile() { val session=mutable.value.session ?: return; mutable.value=mutable.value.copy(profileLoading=true,error=null,message=null); viewModelScope.launch { runCatching { repository.savePatientProfile(session.accessToken,mutable.value.profile) }.onSuccess { saved -> mutable.value=mutable.value.copy(profile=saved,profileLoading=false,profileSaved=true,message="تم حفظ ملفك الصحي"); refreshHealthData(session) }.onFailure { mutable.value=mutable.value.copy(profileLoading=false,error=it.message?:"تعذّر حفظ الملف الصحي") } } }
+ private fun refreshHealthData(session:UserSession) { mutable.value=mutable.value.copy(healthDataLoading=true); viewModelScope.launch { runCatching { Pair(repository.getDashboard(session.accessToken),repository.getMedicalRecords(session.accessToken)) }.onSuccess { (dashboard,records)->mutable.value=mutable.value.copy(dashboard=dashboard,records=records,healthDataLoading=false) }.onFailure { mutable.value=mutable.value.copy(healthDataLoading=false,error=it.message?:"تعذّر تحديث البيانات الصحية") } } }
  fun onPhoneChanged(value:String){mutable.value=mutable.value.copy(phone=value,error=null)}
  fun onOtpChanged(value:String){mutable.value=mutable.value.copy(otp=PhoneNumber.digitsOnly(value).take(6),error=null)}
  fun requestOtp(){

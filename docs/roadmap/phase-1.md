@@ -64,3 +64,9 @@ No APK release or production deployment is included without separate user approv
 - Added session-protected GET/PUT profile endpoints. Ownership is always taken from the verified bearer session, never from the request body.
 - Added Android Arabic-first profile editing and load/save integration for the active or restored session.
 - Android native ABI filter is restricted to `arm64-v8a`.
+
+### Patient home and health records
+- [x] Session-bound health dashboard with profile-derived BMI and health summary.
+- [x] Patient-scoped medical-record listing with an explicit empty state.
+- [x] Arabic RTL / English LTR in-app language switching for authentication and patient surfaces.
+- [ ] Clinical/provider workflows to ingest and verify medical records and measurements.

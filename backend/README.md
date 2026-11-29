@@ -68,3 +68,9 @@ Never set `DEV_OTP_CODE` outside local development. The config loader rejects it
 - `PUT /v1/patient/profile` creates or updates the current patient's profile. The API derives `user_id` from the verified session and rejects client-supplied ownership fields.
 - Profile fields: `full_name`, `date_of_birth` (ISO `YYYY-MM-DD`), `sex`, `blood_type`, `height_cm`, `weight_kg`, `emergency_contact_name`, `emergency_contact_phone`, `allergies`, and `conditions`.
 - Profile data is stored in PostgreSQL `momken.patient_profiles`, keyed by the patient user UUID; no client-selected patient identifier is accepted.
+
+## Patient health data
+
+- `GET /v1/patient/dashboard`: session-bound health summary, BMI derived from profile height/weight, allergy/condition summary and record count.
+- `GET /v1/patient/records`: up to 100 most recent medical records for the authenticated patient.
+- Migration `000004_create_health_data` adds patient-scoped medical records and timestamped health measurements. Patient endpoints are read-only for records/measurements; records must be populated through authorized clinical workflows.

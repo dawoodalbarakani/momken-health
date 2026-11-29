@@ -39,3 +39,7 @@ The Android app currently implements phone OTP authentication and the session-bo
 After OTP sign-in (and whenever an encrypted session is restored), the app loads `GET /v1/patient/profile` using the current bearer token. The patient can edit and save their personal health profile with `PUT /v1/patient/profile`; the backend binds ownership to the authenticated session. Session tokens remain encrypted with Android Keystore.
 
 The app's native build is restricted to `arm64-v8a` through the Gradle ABI filter.
+
+## Health home and medical records
+
+The signed-in patient home loads a session-bound health dashboard (`GET /v1/patient/dashboard`) and medical records (`GET /v1/patient/records`). The dashboard derives BMI from the saved height and weight and shows blood type, allergies, conditions and the medical-record count. Medical records are read-only in this patient app and are populated by authorized clinical workflows; an empty state is shown when no records exist. The interface supports Arabic RTL and English LTR with an in-app language switch.
