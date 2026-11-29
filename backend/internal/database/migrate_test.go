@@ -21,15 +21,19 @@ func TestApplyMigrationsIsIdempotent(t *testing.T) {
 	if err := ApplyMigrations(ctx, db); err != nil {
 		t.Fatalf("first migration run: %v", err)
 	}
+	var countAfterFirstRun int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM momken.schema_migrations").Scan(&countAfterFirstRun); err != nil {
+		t.Fatalf("count migrations after first run: %v", err)
+	}
 	if err := ApplyMigrations(ctx, db); err != nil {
 		t.Fatalf("second migration run: %v", err)
 	}
-	var count int
-	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM momken.schema_migrations").Scan(&count); err != nil {
-		t.Fatalf("count migrations: %v", err)
+	var countAfterSecondRun int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM momken.schema_migrations").Scan(&countAfterSecondRun); err != nil {
+		t.Fatalf("count migrations after second run: %v", err)
 	}
-	if count != 1 {
-		t.Fatalf("migration count = %d, want 1", count)
+	if countAfterSecondRun != countAfterFirstRun {
+		t.Fatalf("migration count changed from %d to %d after a repeated run", countAfterFirstRun, countAfterSecondRun)
 	}
 	var exists bool
 	if err := db.QueryRowContext(ctx, "SELECT to_regclass('momken.audit_events') IS NOT NULL").Scan(&exists); err != nil {
