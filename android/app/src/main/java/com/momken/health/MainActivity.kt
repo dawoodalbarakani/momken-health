@@ -114,7 +114,7 @@ private fun tr(ar: String, en: String, language: String) = if (language == "ar")
                     AuthStep.SIGNED_IN -> Unit
                 }
                 state.error?.let { Spacer(Modifier.height(12.dp)); Text(localizeError(it, language), color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-                state.message?.let { Spacer(Modifier.height(12.dp)); Text(it, color = Teal, fontSize = 13.sp) }
+                state.message?.let { Spacer(Modifier.height(12.dp)); Text(localizeMessage(it, language), color = Teal, fontSize = 13.sp) }
             }
         }
         Spacer(Modifier.height(20.dp)); Text(tr("بياناتك الصحية ملكك. لا نشاركها دون موافقتك.", "Your health data belongs to you. We never share it without consent.", language), fontSize = 12.sp, color = Muted, textAlign = TextAlign.Center)
@@ -190,7 +190,7 @@ private fun tr(ar: String, en: String, language: String) = if (language == "ar")
             Surface(Modifier.fillMaxWidth().padding(bottom = 10.dp), shape = RoundedCornerShape(16.dp), color = Color.White) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) { Text(record.title, Modifier.weight(1f), fontWeight = FontWeight.Bold, color = Ink); Text(record.date, color = Teal, fontSize = 11.sp) }
-                    Spacer(Modifier.height(6.dp)); Text(record.recordType.replaceFirstChar { it.uppercase() }, color = Muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(6.dp)); Text(recordTypeLabel(record.recordType, language), color = Muted, fontSize = 12.sp)
                     if (record.facility.isNotBlank()) Text(record.facility, color = Muted, fontSize = 12.sp)
                     if (record.clinician.isNotBlank()) Text(record.clinician, color = Muted, fontSize = 12.sp)
                     if (record.summary.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(record.summary, color = Ink, fontSize = 13.sp) }
@@ -218,7 +218,7 @@ private fun tr(ar: String, en: String, language: String) = if (language == "ar")
         ProfileField(tr("الحساسية", "Allergies", language), state.profile.allergies) { v -> vm.updateProfile { it.copy(allergies = v) } }
         ProfileField(tr("الحالات والأمراض المزمنة", "Conditions and chronic diseases", language), state.profile.conditions) { v -> vm.updateProfile { it.copy(conditions = v) } }
         Spacer(Modifier.height(12.dp)); PrimaryAction(tr("حفظ الملف الصحي", "Save health profile", language), state.profileLoading, vm::saveProfile)
-        state.message?.let { Text(it, color = Teal, fontSize = 12.sp) }; state.error?.let { Text(localizeError(it, language), color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+        state.message?.let { Text(localizeMessage(it, language), color = Teal, fontSize = 12.sp) }; state.error?.let { Text(localizeError(it, language), color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
     }
 }
 
@@ -247,3 +247,18 @@ private fun localizeError(message: String, language: String): String {
         else -> "Something went wrong. Please try again."
     }
 }
+
+private fun recordTypeLabel(type: String, language: String): String {
+    if (language == "en") return type.replaceFirstChar { it.uppercase() }
+    return when(type) { "visit" -> "زيارة طبية"; "lab" -> "تحليل مخبري"; "imaging" -> "تصوير طبي"; "prescription" -> "وصفة طبية"; "vaccination" -> "تطعيم"; "discharge" -> "ملخص خروج"; else -> "سجل طبي آخر" }
+}
+private fun localizeMessage(message: String, language: String): String {
+    if (language == "ar") return message
+    return when {
+        message.contains("تم قبول طلب التحقق") -> "Verification request accepted."
+        message.contains("تم تسجيل الدخول") -> "Signed in successfully."
+        message.contains("تم حفظ ملفك الصحي") -> "Your health profile has been saved."
+        else -> message
+    }
+}
+
