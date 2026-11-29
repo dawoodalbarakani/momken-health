@@ -57,3 +57,10 @@ No APK release or production deployment is included without separate user approv
 - [x] AES-GCM encrypted session storage backed by Android Keystore.
 - [x] Debug-only OTP hint and emulator / SSH-forwarded API base URL configuration.
 - [ ] Physical-device UI walkthrough and production SMS provider integration remain pending.
+
+### Patient profile foundation (implemented)
+
+- Added PostgreSQL-backed `momken.patient_profiles` with a one-to-one foreign key to the authenticated patient account.
+- Added session-protected GET/PUT profile endpoints. Ownership is always taken from the verified bearer session, never from the request body.
+- Added Android Arabic-first profile editing and load/save integration for the active or restored session.
+- Android native ABI filter is restricted to `arm64-v8a`.

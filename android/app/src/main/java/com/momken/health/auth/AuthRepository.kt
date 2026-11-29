@@ -11,6 +11,12 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+data class PatientProfile(
+    val userId: String = "", val fullName: String = "", val dateOfBirth: String = "", val sex: String = "", val bloodType: String = "",
+    val heightCm: String = "", val weightKg: String = "", val emergencyContactName: String = "", val emergencyContactPhone: String = "",
+    val allergies: String = "", val conditions: String = ""
+)
+
 class AuthRepository(private val sessions: SessionStore, private val client: OkHttpClient = defaultClient()) {
     suspend fun requestOtp(phone: String) = withContext(Dispatchers.IO) {
         val body = JSONObject().put("phone", phone).toString()
@@ -28,6 +34,32 @@ class AuthRepository(private val sessions: SessionStore, private val client: OkH
             result = UserSession(json.getString("access_token"), json.getString("expires_at"), json.getString("user_id"))
         }
         result!!.also(sessions::save)
+    }
+
+    suspend fun getPatientProfile(token: String): PatientProfile = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL.trimEnd('/') + "/v1/patient/profile")
+            .header("Authorization", "Bearer $token").get().build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body.string().orEmpty()
+            if (response.code != 200) throw ApiException(response.code, errorCode(body))
+            val j = JSONObject(body)
+            PatientProfile(j.optString("user_id"), j.optString("full_name"), j.optString("date_of_birth"), j.optString("sex"), j.optString("blood_type"),
+                if (j.isNull("height_cm")) "" else j.optString("height_cm"), if (j.isNull("weight_kg")) "" else j.optString("weight_kg"),
+                j.optString("emergency_contact_name"), j.optString("emergency_contact_phone"), j.optString("allergies"), j.optString("conditions"))
+        }
+    }
+
+    suspend fun savePatientProfile(token: String, p: PatientProfile): PatientProfile = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("full_name",p.fullName).put("date_of_birth",p.dateOfBirth).put("sex",p.sex).put("blood_type",p.bloodType)
+            .put("height_cm",p.heightCm.toDoubleOrNull() ?: JSONObject.NULL).put("weight_kg",p.weightKg.toDoubleOrNull() ?: JSONObject.NULL)
+            .put("emergency_contact_name",p.emergencyContactName).put("emergency_contact_phone",p.emergencyContactPhone)
+            .put("allergies",p.allergies).put("conditions",p.conditions).toString()
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL.trimEnd('/') + "/v1/patient/profile")
+            .header("Authorization", "Bearer $token").header("Accept", "application/json").put(body.toRequestBody(JSON)).build()
+        client.newCall(request).execute().use { response ->
+            val raw=response.body.string().orEmpty(); if(response.code!=200) throw ApiException(response.code,errorCode(raw))
+            val j=JSONObject(raw); p.copy(userId=j.optString("user_id"))
+        }
     }
 
     suspend fun logout(token: String) = withContext(Dispatchers.IO) {

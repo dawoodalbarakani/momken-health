@@ -33,3 +33,9 @@ The backend accepts the fixed development code only when `APP_ENV=development`. 
 ## Current scope
 
 This app currently implements the Phase 1 phone-authentication entry flow only. No APK or release artifact is produced as part of this task.
+
+### Patient profile
+
+After OTP sign-in (and whenever an encrypted session is restored), the app loads `GET /v1/patient/profile` using the current bearer token. The patient can edit and save their personal health profile with `PUT /v1/patient/profile`; the backend binds ownership to the authenticated session. Session tokens remain encrypted with Android Keystore.
+
+The app's native build is restricted to `arm64-v8a` through the Gradle ABI filter.

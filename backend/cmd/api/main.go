@@ -16,6 +16,7 @@ import (
 	"github.com/dawoodalbarakani/momken-health/backend/internal/database"
 	"github.com/dawoodalbarakani/momken-health/backend/internal/httpapi"
 	"github.com/dawoodalbarakani/momken-health/backend/internal/identity"
+	"github.com/dawoodalbarakani/momken-health/backend/internal/patient"
 )
 
 type sqlPinger struct{ db *sql.DB }
@@ -73,6 +74,7 @@ func newRouter(db *sql.DB, otpSecret, devOTPCode string) http.Handler {
 	auth := identity.HTTPHandler{Service: identity.Service{Store: store, HMACSecret: otpSecret, DevOTPCode: devOTPCode}}
 	mux.Handle("/v1/auth/", auth)
 	mux.Handle("/v1/auth/logout", identity.LogoutHandler{Store: store})
+	mux.Handle("/v1/patient/profile", identity.RequireSession(store, identity.RequireRoles("patient")(patient.Handler{Store: patient.SQLStore{DB: db}})))
 	mux.Handle("/v1/me", identity.RequireSession(store, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, _ := identity.UserFromContext(r.Context())
 		w.Header().Set("Content-Type", "application/json")

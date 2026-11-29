@@ -8,7 +8,7 @@ import kotlinx.coroutines.launch
 
 data class AuthUiState(
  val phone:String="",val otp:String="",val step:AuthStep=AuthStep.PHONE,
- val loading:Boolean=false,val message:String?=null,val error:String?=null,val session:UserSession?=null
+ val loading:Boolean=false,val message:String?=null,val error:String?=null,val session:UserSession?=null, val profile:PatientProfile=PatientProfile(), val profileLoading:Boolean=false, val profileSaved:Boolean=false
 )
 enum class AuthStep { PHONE, OTP, SIGNED_IN }
 
@@ -16,6 +16,10 @@ class AuthViewModel(private val repository:AuthRepository,private val sessions:S
  private val restoredSession=sessions.read()
  private val mutable=MutableStateFlow(AuthUiState(step=if(restoredSession!=null) AuthStep.SIGNED_IN else AuthStep.PHONE,session=restoredSession))
  val state=mutable.asStateFlow()
+ init { restoredSession?.let { loadProfile(it) } }
+ private fun loadProfile(session:UserSession) { mutable.value=mutable.value.copy(profileLoading=true,error=null); viewModelScope.launch { runCatching { repository.getPatientProfile(session.accessToken) }.onSuccess { mutable.value=mutable.value.copy(profile=it,profileLoading=false) }.onFailure { mutable.value=mutable.value.copy(profileLoading=false,error=it.message?:"تعذّر تحميل الملف الصحي") } } }
+ fun updateProfile(transform:(PatientProfile)->PatientProfile) { mutable.value=mutable.value.copy(profile=transform(mutable.value.profile),profileSaved=false,error=null) }
+ fun saveProfile() { val session=mutable.value.session ?: return; mutable.value=mutable.value.copy(profileLoading=true,error=null,message=null); viewModelScope.launch { runCatching { repository.savePatientProfile(session.accessToken,mutable.value.profile) }.onSuccess { mutable.value=mutable.value.copy(profile=it,profileLoading=false,profileSaved=true,message="تم حفظ ملفك الصحي") }.onFailure { mutable.value=mutable.value.copy(profileLoading=false,error=it.message?:"تعذّر حفظ الملف الصحي") } } }
  fun onPhoneChanged(value:String){mutable.value=mutable.value.copy(phone=value,error=null)}
  fun onOtpChanged(value:String){mutable.value=mutable.value.copy(otp=PhoneNumber.digitsOnly(value).take(6),error=null)}
  fun requestOtp(){
@@ -36,7 +40,7 @@ class AuthViewModel(private val repository:AuthRepository,private val sessions:S
    runCatching {
     val phone=PhoneNumber.toE164(mutable.value.phone)?:error("رقم الهاتف غير صحيح")
     repository.verifyOtp(phone,mutable.value.otp)
-   }.onSuccess{mutable.value=mutable.value.copy(loading=false,step=AuthStep.SIGNED_IN,session=it,message="تم تسجيل الدخول بنجاح")}
+   }.onSuccess{mutable.value=mutable.value.copy(loading=false,step=AuthStep.SIGNED_IN,session=it,message="تم تسجيل الدخول بنجاح");loadProfile(it)}
     .onFailure{mutable.value=mutable.value.copy(loading=false,error=it.message?:"تعذّر التحقق من الرمز")}
   }
  }

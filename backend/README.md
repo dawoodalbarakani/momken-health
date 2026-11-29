@@ -61,3 +61,10 @@ This is a development foundation. It is not a production deployment. Do not use 
 The local development launcher `python3 dev-run.py` reads the ignored `.env` file without evaluating it as shell code and starts the API on port 18083 by default. It enables the fixed code `246810` only when `APP_ENV=development`. The code is not returned by the API and is never logged. The OTP still expires after five minutes, is stored as an HMAC digest, is one-time, and is subject to the normal request and verification limits.
 
 Never set `DEV_OTP_CODE` outside local development. The config loader rejects it unless `APP_ENV=development`.
+
+### Patient profile API
+
+- `GET /v1/patient/profile` returns the profile owned by the authenticated bearer session; a new patient receives an empty profile.
+- `PUT /v1/patient/profile` creates or updates the current patient's profile. The API derives `user_id` from the verified session and rejects client-supplied ownership fields.
+- Profile fields: `full_name`, `date_of_birth` (ISO `YYYY-MM-DD`), `sex`, `blood_type`, `height_cm`, `weight_kg`, `emergency_contact_name`, `emergency_contact_phone`, `allergies`, and `conditions`.
+- Profile data is stored in PostgreSQL `momken.patient_profiles`, keyed by the patient user UUID; no client-selected patient identifier is accepted.
