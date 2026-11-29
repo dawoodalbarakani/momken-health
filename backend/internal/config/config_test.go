@@ -5,6 +5,7 @@ import "testing"
 func TestLoadUsesDefaultPortAndRequiresDatabaseURL(t *testing.T) {
 	t.Setenv("PORT", "")
 	t.Setenv("DATABASE_URL", "postgres://momken:secret@localhost:5432/momken_health?sslmode=disable")
+	t.Setenv("OTP_HMAC_SECRET", "0123456789abcdef0123456789abcdef")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
@@ -19,8 +20,17 @@ func TestLoadUsesDefaultPortAndRequiresDatabaseURL(t *testing.T) {
 
 func TestLoadRejectsMissingDatabaseURL(t *testing.T) {
 	t.Setenv("DATABASE_URL", "")
+	t.Setenv("OTP_HMAC_SECRET", "0123456789abcdef0123456789abcdef")
 	if _, err := Load(); err == nil {
 		t.Fatal("Load() error = nil, want missing DATABASE_URL error")
+	}
+}
+
+func TestLoadRejectsWeakOTPSecret(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://momken:secret@localhost:5432/momken_health?sslmode=disable")
+	t.Setenv("OTP_HMAC_SECRET", "short")
+	if _, err := Load(); err == nil {
+		t.Fatal("Load() accepted a weak OTP HMAC secret")
 	}
 }
 

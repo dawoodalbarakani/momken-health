@@ -41,6 +41,15 @@ The PostgreSQL container is published only on `127.0.0.1:55434`; the API is publ
 - `GET /health/live` — process liveness.
 - `GET /health/ready` — readiness including a PostgreSQL ping.
 
+## Phone OTP identity (task 3)
+
+- `POST /v1/auth/otp/request` accepts `{ "phone": "+967..." }` and returns `202` without echoing the phone or OTP.
+- `POST /v1/auth/otp/verify` accepts `{ "phone": "+967...", "code": "123456" }` and returns a bearer session.
+- `GET /v1/me` requires `Authorization: Bearer <token>` and returns the authenticated user ID and server-assigned roles.
+- `POST /v1/auth/logout` revokes the current bearer session.
+- Configure `OTP_HMAC_SECRET` with at least 32 random characters. The example file intentionally contains only a placeholder.
+- SMS delivery is not enabled until an SMS provider adapter and credentials are configured. In that state, OTP requests fail closed with HTTP 503; no development OTP is exposed.
+
 ## Database migrations
 Versioned SQL migrations are embedded from `internal/database/migrations` and applied transactionally at API startup. Applied versions are recorded in `momken.schema_migrations`. The initial migration creates an append-oriented audit event table; application-level audit writes and access policies will be implemented in their dedicated feature task.
 
