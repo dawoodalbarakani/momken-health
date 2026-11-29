@@ -1,0 +1,35 @@
+# Momken Health Android
+
+Android personal health application, built with Kotlin, Jetpack Compose and Material 3.
+
+## Development
+
+The debug build defaults to the Android emulator host bridge:
+
+```bash
+./gradlew testDebugUnitTest
+```
+
+The app calls the Go API at `http://10.0.2.2:18083/` by default. The API is bound to the server loopback interface only.
+
+For a physical Android device connected through an SSH local forward, forward the device's local port `18083` to the server's `127.0.0.1:18083`, then set the debug API base URL to:
+
+```bash
+./gradlew testDebugUnitTest -PapiBaseUrl=http://127.0.0.1:18083/
+```
+
+The debug OTP hint can be overridden with `-PdevOtpHint=123456`. The current local backend uses the fixed development-only code **246810**. It is never included in the release BuildConfig.
+
+## Authentication flow
+
+1. Enter a Yemen mobile number (national format or E.164).
+2. Request the six-digit OTP.
+3. Verify the OTP against `POST /v1/auth/otp/verify`.
+4. The session is encrypted with AES-GCM using an Android Keystore key.
+5. On sign-out, the app revokes the backend session and clears the local encrypted session.
+
+The backend accepts the fixed development code only when `APP_ENV=development`. Do not configure `DEV_OTP_CODE` in staging or production. Production SMS delivery remains a separate provider integration.
+
+## Current scope
+
+This app currently implements the Phase 1 phone-authentication entry flow only. No APK or release artifact is produced as part of this task.
