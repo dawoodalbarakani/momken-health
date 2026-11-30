@@ -1,0 +1,47 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+local.properties
+**/local.properties
+
+# Android / Gradle outputs
+.gradle/
+**/.gradle/
+build/
+**/build/
+*.apk
+*.aab
+*.idsig
+*.jks
+*.keystore
+
+# Editor and OS files
+.idea/
+*.iml
+.DS_Store
+
+# Web / Node build artifacts
+node_modules/
+**/node_modules/
+.next/
+**/.next/
+out/
+**/out/
+.vercel/
+**/.vercel/
+*.tsbuildinfo
+
+# Local backups, generated previews and caches
+.momken-backups/
+**/.momken-backups/
+artifacts/
+**/.kotlin/
+
+# Local compiled binaries
+/backend/api
+*.log
+coverage.out

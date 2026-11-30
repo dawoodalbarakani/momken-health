@@ -1,0 +1,30 @@
+package drugs
+
+import "testing"
+
+func TestParseAdminRolesAcceptsKnownRolesAndSorts(t *testing.T) {
+	got, err := parseAdminRoles([]byte(`{"roles":["platform_admin","patient"]}`))
+	if err != nil {
+		t.Fatalf("parseAdminRoles returned error: %v", err)
+	}
+	if len(got) != 2 || got[0] != "patient" || got[1] != "platform_admin" {
+		t.Fatalf("unexpected roles: %#v", got)
+	}
+}
+
+func TestParseAdminRolesRejectsEmptyUnknownAndDuplicateRoles(t *testing.T) {
+	for _, body := range []string{`{"roles":[]}`, `{"roles":["root"]}`, `{"roles":["patient","patient"]}`, `{}`, `not-json`} {
+		if _, err := parseAdminRoles([]byte(body)); err == nil {
+			t.Errorf("expected rejection for %s", body)
+		}
+	}
+}
+
+func TestSameAdminRolesIgnoresOrder(t *testing.T) {
+	if !sameAdminRoles([]string{"patient", "platform_admin"}, []string{"platform_admin", "patient"}) {
+		t.Fatal("same roles in different order should match")
+	}
+	if sameAdminRoles([]string{"patient"}, []string{"platform_admin"}) {
+		t.Fatal("different roles must not match")
+	}
+}

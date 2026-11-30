@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS momken.drug_products_source_reference_unique_idx;
