@@ -344,119 +344,89 @@ private fun AuthScreen(state: AuthUiState, vm: AuthViewModel, language: String, 
 }
 
 @Composable
-private fun DashboardScreen(
-    state: AuthUiState,
-    vm: AuthViewModel,
-    language: String,
-    onProfile: () -> Unit,
-    onRecords: () -> Unit
-) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 18.dp)) {
-        AnimatedVisibility(visible = true, enter = fadeIn() + slideInVertically(initialOffsetY = { it / 12 })) {
-            Column {
-                Text(
-                    tr("مرحبًا ${state.profile.fullName.ifBlank { "بك" }}", "Welcome ${state.profile.fullName.ifBlank { "back" }}", language),
-                    fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Ink
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(tr("هذه لمحة عن معلوماتك الصحية المسجلة.", "A clear view of your recorded health information.", language), color = Muted, fontSize = 14.sp)
+private fun DashboardScreen(state: AuthUiState, vm: AuthViewModel, language: String, onProfile: () -> Unit, onRecords: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tr("مساحتك الصحية", "Your health space", language), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(3.dp))
+                Text(state.profile.fullName.ifBlank { tr("مرحبًا بك", "Welcome", language) }, color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text(tr("كل ما يهم صحتك، بوضوح وخصوصية.", "A clearer, more private view of your health.", language), color = Muted, fontSize = 12.sp)
+            }
+            Surface(shape = CircleShape, color = HealthTokens.SoftTeal) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Text(state.profile.fullName.firstOrNull()?.uppercase() ?: "♥", color = Teal, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
         Spacer(Modifier.height(20.dp))
         HealthOverviewCard(state, language)
-        Spacer(Modifier.height(22.dp))
-        HealthSectionTitle(tr("الوصول السريع", "Quick access", language))
-        Spacer(Modifier.height(11.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            QuickActionCard(
-                title = tr("السجلات الطبية", "Medical records", language),
-                subtitle = tr("${state.dashboard.medicalRecordCount} سجل", "${state.dashboard.medicalRecordCount} records", language),
-                glyph = "▤", modifier = Modifier.weight(1f), onClick = onRecords
-            )
-            QuickActionCard(
-                title = tr("الملف الصحي", "Health profile", language),
-                subtitle = tr("معلوماتك الأساسية", "Personal details", language),
-                glyph = "◉", modifier = Modifier.weight(1f), onClick = onProfile
-            )
+        Spacer(Modifier.height(24.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            HealthSectionTitle(tr("مساراتك الصحية", "Your health shortcuts", language), modifier = Modifier.weight(1f))
+            TextButton(onClick = onProfile) { Text(tr("الملف الصحي", "Profile", language), color = Teal, fontSize = 12.sp) }
         }
-        Spacer(Modifier.height(23.dp))
-        HealthSectionTitle(
-            tr("المؤشرات الصحية", "Health indicators", language),
-            trailing = { Text(tr("آخر القيم المسجلة", "Latest recorded", language), fontSize = 11.sp, color = Muted) }
-        )
-        Spacer(Modifier.height(11.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuickActionCard(tr("السجلات الطبية", "Medical records", language), state.dashboard.medicalRecordCount.toString() + tr(" سجل محفوظ", " records", language), "▤", Modifier.weight(1f), onRecords)
+            QuickActionCard(tr("ملفي الصحي", "Health profile", language), tr("بياناتك الأساسية", "Your personal details", language), "◉", Modifier.weight(1f), onProfile)
+        }
+        Spacer(Modifier.height(25.dp))
+        HealthSectionTitle(tr("مؤشراتك الصحية", "Health indicators", language), trailing = {
+            Text(tr("آخر قيمة مسجلة", "Latest recorded", language), fontSize = 11.sp, color = Muted)
+        })
+        Spacer(Modifier.height(5.dp))
+        Text(tr("تظهر القيم عند توفر قياس مسجل.", "Values appear when a measurement is available.", language), color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(13.dp))
         val heart = state.dashboard.measurements["heart_rate_bpm"]
         val oxygen = state.dashboard.measurements["oxygen_saturation_pct"]
         val sys = state.dashboard.measurements["blood_pressure_systolic"]
         val dia = state.dashboard.measurements["blood_pressure_diastolic"]
         val glucose = state.dashboard.measurements["blood_glucose_mmol"]
-        if (state.healthDataLoading && state.dashboard.measurements.isEmpty()) {
-            MetricSkeletonGrid()
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MetricCard(tr("نبض القلب", "Heart rate", language), heart?.let { "%.0f".format(java.util.Locale.US, it.value) } ?: "—", heart?.unit ?: "bpm", "♥", HealthTokens.SoftTeal, Modifier.weight(1f))
-                MetricCard(tr("الأكسجين", "Oxygen", language), oxygen?.let { "%.0f".format(java.util.Locale.US, it.value) } ?: "—", oxygen?.unit ?: "%", "O₂", HealthTokens.SoftBlue, Modifier.weight(1f))
+        if (state.healthDataLoading && state.dashboard.measurements.isEmpty()) MetricSkeletonGrid()
+        else {
+            Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                MetricCard(tr("نبض القلب", "Heart rate", language), heart?.let { "%.0f".format(java.util.Locale.US, it.value) } ?: "—", heart?.unit ?: "bpm", "♥", Color(0xFFF9ECEE), Modifier.weight(1f))
+                MetricCard(tr("تشبع الأكسجين", "Oxygen saturation", language), oxygen?.let { "%.0f".format(java.util.Locale.US, it.value) } ?: "—", oxygen?.unit ?: "%", "O₂", HealthTokens.SoftBlue, Modifier.weight(1f))
             }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MetricCard(tr("ضغط الدم", "Blood pressure", language), if (sys != null && dia != null) "${sys.value.toInt()}/${dia.value.toInt()}" else "—", "mmHg", "↕", HealthTokens.SoftAmber, Modifier.weight(1f))
+            Spacer(Modifier.height(11.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                val pressure = if (sys != null && dia != null) sys.value.toInt().toString() + "/" + dia.value.toInt().toString() else "—"
+                MetricCard(tr("ضغط الدم", "Blood pressure", language), pressure, "mmHg", "↕", HealthTokens.SoftAmber, Modifier.weight(1f))
                 MetricCard(tr("سكر الدم", "Blood glucose", language), glucose?.let { "%.1f".format(java.util.Locale.US, it.value) } ?: "—", glucose?.unit ?: "mmol/L", "◌", HealthTokens.SoftTeal, Modifier.weight(1f))
             }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(Modifier.height(11.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                 MetricCard(tr("الطول", "Height", language), state.dashboard.heightCm?.let { "%.0f".format(java.util.Locale.US, it) } ?: "—", tr("سم", "cm", language), "↕", HealthTokens.SoftBlue, Modifier.weight(1f))
                 MetricCard(tr("الوزن", "Weight", language), state.dashboard.weightKg?.let { "%.1f".format(java.util.Locale.US, it) } ?: "—", tr("كجم", "kg", language), "⚖", HealthTokens.SoftAmber, Modifier.weight(1f))
             }
         }
-        val timeline = trustedTimelineMeasurements(state.dashboard.measurementHistory.map {
-            TimelineMeasurement(it.metric, it.value, it.unit, it.measuredAt, it.source)
-        })
+        val timeline = trustedTimelineMeasurements(state.dashboard.measurementHistory.map { TimelineMeasurement(it.metric, it.value, it.unit, it.measuredAt, it.source) })
         if (timeline.isNotEmpty()) {
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(25.dp))
             MeasurementTimelineCard(timeline, language)
         }
-        Spacer(Modifier.height(23.dp))
-        HealthSectionTitle(tr("ملخصك الصحي", "Health summary", language))
-        Spacer(Modifier.height(11.dp))
-        SummaryCard(
-            glyph = "!",
-            title = tr("الحساسية", "Allergies", language),
-            value = state.dashboard.allergies.ifBlank { tr("لم تتم إضافة معلومات بعد", "No information added yet", language) },
-            tint = HealthTokens.Teal,
-            background = HealthTokens.SoftTeal
-        )
-        Spacer(Modifier.height(9.dp))
-        SummaryCard(
-            glyph = "+",
-            title = tr("الحالات الصحية", "Health conditions", language),
-            value = state.dashboard.conditions.ifBlank { tr("لم تتم إضافة معلومات بعد", "No information added yet", language) },
-            tint = HealthTokens.TealDark,
-            background = HealthTokens.SoftBlue
-        )
-        if (state.dashboard.latestMeasurementAt.isNotBlank()) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                tr("آخر تحديث للقياسات: ${state.dashboard.latestMeasurementAt}", "Latest measurement update: ${state.dashboard.latestMeasurementAt}", language),
-                fontSize = 12.sp, color = Muted
-            )
-        }
+        Spacer(Modifier.height(25.dp))
+        HealthSectionTitle(tr("معلومات صحية مهمة", "Important health information", language))
+        Spacer(Modifier.height(12.dp))
+        SummaryCard("!", tr("الحساسية", "Allergies", language), state.dashboard.allergies.ifBlank { tr("لم تتم إضافة معلومات بعد", "No information added yet", language) }, Teal, HealthTokens.SoftTeal)
+        Spacer(Modifier.height(10.dp))
+        SummaryCard("+", tr("الحالات الصحية", "Health conditions", language), state.dashboard.conditions.ifBlank { tr("لم تتم إضافة معلومات بعد", "No information added yet", language) }, HealthTokens.TealDark, HealthTokens.SoftBlue)
         Spacer(Modifier.height(16.dp))
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Color.White) {
-            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("ⓘ", color = Teal, fontSize = 20.sp)
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    tr("تعكس هذه المعلومات البيانات المسجلة في ملفك، ولا تمثل تشخيصًا طبيًا.", "This information reflects data recorded in your profile and is not a medical diagnosis.", language),
-                    color = Muted, fontSize = 12.sp, lineHeight = 18.sp
-                )
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color.White, border = androidx.compose.foundation.BorderStroke(1.dp, HealthTokens.Border)) {
+            Row(Modifier.padding(15.dp), verticalAlignment = Alignment.Top) {
+                HealthIconTile("盾", Teal, HealthTokens.SoftTeal)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tr("خصوصيتك أولويتنا", "Your privacy comes first", language), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(tr("تعرض هذه الشاشة المعلومات المسجلة في ملفك فقط، ولا تقدم تشخيصًا طبيًا.", "This screen displays information recorded in your profile and does not provide a medical diagnosis.", language), color = Muted, fontSize = 12.sp, lineHeight = 19.sp)
+                }
             }
         }
         state.error?.let { Spacer(Modifier.height(12.dp)); Text(localizeError(it, language), color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         Spacer(Modifier.height(14.dp))
-        OutlinedButton(onClick = vm::signOut, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(16.dp)) {
-            Text(tr("تسجيل الخروج", "Sign out", language))
-        }
-        Spacer(Modifier.height(16.dp))
+        OutlinedButton(onClick = vm::signOut, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)) { Text(tr("تسجيل الخروج", "Sign out", language)) }
+        Spacer(Modifier.height(18.dp))
     }
 }
 
@@ -511,35 +481,41 @@ private fun MeasurementTimelineCard(items: List<TimelineMeasurement>, language: 
 
 @Composable
 private fun HealthOverviewCard(state: AuthUiState, language: String) {
-    Surface(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(HealthTokens.RadiusLarge),
-        color = HealthTokens.SoftTeal
-    ) {
-        Column(Modifier.padding(18.dp)) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), color = HealthTokens.TealDark) {
+        Column(Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(tr("نظرة عامة على صحتك", "Your health overview", language), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("ملخصك الصحي", "Your health overview", language), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
-                    Text(tr("معلوماتك الصحية في مكان واحد", "Your health information, together", language), color = Muted, fontSize = 12.sp)
+                    Text(tr("نظرة سريعة على بياناتك المسجلة", "A quick look at your recorded information", language), color = Color.White.copy(alpha = .76f), fontSize = 12.sp)
                 }
-                HealthIconTile("♥", Teal, Color.White.copy(alpha = .8f))
+                Surface(color = Color.White.copy(alpha = .14f), shape = CircleShape) {
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Text("♥", color = Color.White, fontSize = 21.sp) }
+                }
             }
-            Spacer(Modifier.height(17.dp))
+            Spacer(Modifier.height(22.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
-                    Text(tr("مؤشر كتلة الجسم", "Body mass index", language), color = Muted, fontSize = 12.sp)
+                    Text(tr("مؤشر كتلة الجسم", "Body mass index", language), color = Color.White.copy(alpha = .76f), fontSize = 12.sp)
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(state.dashboard.bmi?.let { "%.1f".format(java.util.Locale.US, it) } ?: "—", color = HealthTokens.TealDark, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.width(5.dp))
-                        Text("kg/m²", color = Muted, fontSize = 11.sp)
+                        Text(state.dashboard.bmi?.let { "%.1f".format(java.util.Locale.US, it) } ?: "—", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(6.dp))
+                        Text("kg/m²", color = Color.White.copy(alpha = .76f), fontSize = 11.sp)
                     }
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(tr("السجلات الطبية", "Medical records", language), color = Muted, fontSize = 12.sp)
-                    Text("${state.dashboard.medicalRecordCount}", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("السجلات الطبية", "Medical records", language), color = Color.White.copy(alpha = .76f), fontSize = 12.sp)
+                    Text(state.dashboard.medicalRecordCount.toString(), color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
                 }
+            }
+            Spacer(Modifier.height(17.dp))
+            HorizontalDivider(color = Color.White.copy(alpha = .18f))
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Spacer(Modifier.width(8.dp))
+                Text(tr("بياناتك الصحية محفوظة في ملفك", "Your health information is kept in your profile", language), color = Color.White.copy(alpha = .86f), fontSize = 11.sp)
             }
         }
     }
@@ -547,32 +523,31 @@ private fun HealthOverviewCard(state: AuthUiState, language: String) {
 
 @Composable
 private fun QuickActionCard(title: String, subtitle: String, glyph: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(
-        modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = Color.White,
-        tonalElevation = 1.dp
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            HealthIconTile(glyph, Teal, HealthTokens.SoftTeal)
-            Spacer(Modifier.height(13.dp))
+    Surface(modifier.clickable(onClick = onClick), shape = RoundedCornerShape(20.dp), color = Color.White, border = androidx.compose.foundation.BorderStroke(1.dp, HealthTokens.Border)) {
+        Column(Modifier.padding(15.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HealthIconTile(glyph, Teal, HealthTokens.SoftTeal)
+                Spacer(Modifier.weight(1f))
+                Text("↗", color = Muted, fontSize = 16.sp)
+            }
+            Spacer(Modifier.height(14.dp))
             Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(3.dp))
-            Text(subtitle, color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, color = Muted, fontSize = 11.sp)
         }
     }
 }
 
 @Composable
 private fun MetricCard(title: String, value: String, unit: String, glyph: String, tint: Color, modifier: Modifier = Modifier) {
-    Surface(modifier, shape = RoundedCornerShape(18.dp), color = Color.White, tonalElevation = 1.dp) {
+    Surface(modifier, shape = RoundedCornerShape(20.dp), color = Color.White, border = androidx.compose.foundation.BorderStroke(1.dp, HealthTokens.Border)) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 HealthIconTile(glyph, Teal, tint)
                 Spacer(Modifier.width(8.dp))
-                Text(title, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text(title, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 2)
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(value, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
                 if (unit.isNotBlank()) {
