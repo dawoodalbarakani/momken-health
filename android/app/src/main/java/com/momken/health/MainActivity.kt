@@ -16,6 +16,30 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ArrowOutward
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Bloodtype
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.MedicalInformation
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Medication
+import androidx.compose.material.icons.filled.Vaccines
+import androidx.compose.material.icons.filled.EventNote
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.momken.health.auth.*
 import com.momken.health.ui.HealthIconTile
@@ -188,16 +213,21 @@ private fun HealthApp(vm: AuthViewModel) {
                     AuthScreen(state, vm, language, ::switchLanguage)
                 } else {
                     Column(Modifier.fillMaxSize()) {
-                        AppHeader(language, state.profile.fullName, ::switchLanguage)
                         Box(Modifier.weight(1f)) {
                             when (page) {
                                 HealthPage.HOME -> DashboardScreen(
                                     state, vm, language,
                                     onProfile = { page = HealthPage.PROFILE },
-                                    onRecords = { page = HealthPage.RECORDS }
+                                    onRecords = { page = HealthPage.RECORDS },
+                                    onLanguageChange = ::switchLanguage
                                 )
-                                HealthPage.RECORDS -> RecordsScreen(state, language) { page = HealthPage.HOME }
-                                HealthPage.PROFILE -> ProfileScreen(state, vm, language) { page = HealthPage.HOME }
+                                HealthPage.RECORDS -> RecordsScreen(state, language, ::switchLanguage)
+                                HealthPage.PROFILE -> ProfileScreen(
+                                    state, language,
+                                    onLanguageChange = ::switchLanguage,
+                                    onProfileChange = { updated -> vm.updateProfile { updated } },
+                                    onSave = vm::saveProfile
+                                )
                             }
                         }
                         NavigationBar(
@@ -207,19 +237,19 @@ private fun HealthApp(vm: AuthViewModel) {
                             NavigationBarItem(
                                 selected = page == HealthPage.HOME,
                                 onClick = { page = HealthPage.HOME },
-                                icon = { Text("⌂", fontSize = 21.sp) },
+                                icon = { Icon(Icons.Filled.Home, contentDescription = null, modifier = Modifier.size(22.dp)) },
                                 label = { Text(tr("الرئيسية", "Home", language)) }
                             )
                             NavigationBarItem(
                                 selected = page == HealthPage.RECORDS,
                                 onClick = { page = HealthPage.RECORDS },
-                                icon = { Text("▤", fontSize = 19.sp) },
+                                icon = { Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(22.dp)) },
                                 label = { Text(tr("السجلات", "Records", language)) }
                             )
                             NavigationBarItem(
                                 selected = page == HealthPage.PROFILE,
                                 onClick = { page = HealthPage.PROFILE },
-                                icon = { Text("◉", fontSize = 19.sp) },
+                                icon = { Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(22.dp)) },
                                 label = { Text(tr("ملفي", "Profile", language)) }
                             )
                         }
@@ -237,31 +267,6 @@ private fun HealthApp(vm: AuthViewModel) {
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun AppHeader(language: String, fullName: String, onLanguageChange: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 20.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(42.dp).background(HealthTokens.SoftTeal, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Favorite, contentDescription = null, tint = Teal, modifier = Modifier.size(21.dp))
-        }
-        Spacer(Modifier.width(11.dp))
-        Column(Modifier.weight(1f)) {
-            Text(tr("مُمكِن صحة", "Momken Health", language), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
-            Text(
-                fullName.ifBlank { tr("مساحتك الصحية الآمنة", "Your personal health space", language) },
-                fontSize = 12.sp,
-                color = Muted,
-                maxLines = 1
-            )
-        }
-        TextButton(onClick = onLanguageChange, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-            Text(if (language == "ar") "EN" else "ع", fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -344,7 +349,7 @@ private fun AuthScreen(state: AuthUiState, vm: AuthViewModel, language: String, 
 }
 
 @Composable
-private fun DashboardScreen(state: AuthUiState, vm: AuthViewModel, language: String, onProfile: () -> Unit, onRecords: () -> Unit) {
+private fun DashboardScreen(state: AuthUiState, vm: AuthViewModel, language: String, onProfile: () -> Unit, onRecords: () -> Unit, onLanguageChange: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -352,6 +357,11 @@ private fun DashboardScreen(state: AuthUiState, vm: AuthViewModel, language: Str
                 Spacer(Modifier.height(3.dp))
                 Text(state.profile.fullName.ifBlank { tr("مرحبًا بك", "Welcome", language) }, color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 Text(tr("كل ما يهم صحتك، بوضوح وخصوصية.", "A clearer, more private view of your health.", language), color = Muted, fontSize = 12.sp)
+            }
+            TextButton(onClick = onLanguageChange, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (language == "ar") "EN" else "ع", fontWeight = FontWeight.Bold)
             }
             Surface(shape = CircleShape, color = HealthTokens.SoftTeal) {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -490,7 +500,7 @@ private fun HealthOverviewCard(state: AuthUiState, language: String) {
                     Text(tr("نظرة سريعة على بياناتك المسجلة", "A quick look at your recorded information", language), color = Color.White.copy(alpha = .76f), fontSize = 12.sp)
                 }
                 Surface(color = Color.White.copy(alpha = .14f), shape = CircleShape) {
-                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Text("♥", color = Color.White, fontSize = 21.sp) }
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp)) }
                 }
             }
             Spacer(Modifier.height(22.dp))
@@ -513,7 +523,7 @@ private fun HealthOverviewCard(state: AuthUiState, language: String) {
             HorizontalDivider(color = Color.White.copy(alpha = .18f))
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(tr("بياناتك الصحية محفوظة في ملفك", "Your health information is kept in your profile", language), color = Color.White.copy(alpha = .86f), fontSize = 11.sp)
             }
@@ -528,7 +538,7 @@ private fun QuickActionCard(title: String, subtitle: String, glyph: String, modi
             Row(verticalAlignment = Alignment.CenterVertically) {
                 HealthIconTile(glyph, Teal, HealthTokens.SoftTeal)
                 Spacer(Modifier.weight(1f))
-                Text("↗", color = Muted, fontSize = 16.sp)
+                Icon(Icons.Filled.ArrowOutward, contentDescription = null, tint = Muted, modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.height(14.dp))
             Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -576,7 +586,7 @@ private fun SummaryCard(glyph: String, title: String, value: String, tint: Color
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RecordsScreen(state: AuthUiState, language: String, onBack: () -> Unit) {
+private fun RecordsScreen(state: AuthUiState, language: String, onLanguageChange: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf("all") }
     var selectedRecord by remember { mutableStateOf<MedicalRecord?>(null) }
@@ -593,24 +603,49 @@ private fun RecordsScreen(state: AuthUiState, language: String, onBack: () -> Un
         "vaccination" to tr("التطعيمات", "Vaccines", language),
         "discharge" to tr("ملخص الخروج", "Discharge", language)
     )
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
-        TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 0.dp)) { Text(tr("‹ الرئيسية", "‹ Home", language)) }
-        Text(tr("السجلات الطبية", "Medical records", language), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Ink)
-        Spacer(Modifier.height(4.dp))
-        Text(tr("السجلات المرتبطة بملفك الصحي", "Records linked to your health profile", language), color = Muted, fontSize = 14.sp)
-        Spacer(Modifier.height(16.dp))
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp)) {
+        PageHeading(
+            title = tr("السجلات الطبية", "Medical records", language),
+            subtitle = tr("تاريخك الصحي ومستنداتك في مكان واحد", "Your health history and documents, in one place", language),
+            language = language,
+            onLanguageChange = onLanguageChange
+        )
+        Spacer(Modifier.height(20.dp))
+        Surface(
+            Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = HealthTokens.TealDark
+        ) {
+            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(15.dp), color = Color.White.copy(alpha = .14f)) {
+                    Icon(Icons.Filled.FolderOpen, contentDescription = null, tint = Color.White, modifier = Modifier.padding(12.dp).size(26.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tr("ملفك الطبي", "Your medical archive", language), color = Color.White.copy(alpha = .78f), fontSize = 12.sp)
+                    Spacer(Modifier.height(3.dp))
+                    Text(state.records.size.toString(), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("سجل مرتبط بحسابك", "records linked to your account", language), color = Color.White.copy(alpha = .78f), fontSize = 11.sp)
+                }
+                if (state.healthDataLoading) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        HealthSectionTitle(tr("ابحث واستكشف", "Find a record", language))
+        Spacer(Modifier.height(10.dp))
         HealthTextField(
             label = tr("البحث في السجلات", "Search records", language),
             value = query,
             onValueChange = { query = it },
             placeholder = tr("اسم التحليل أو الجهة الطبية...", "Record, test or facility...", language)
         )
+        Text(tr("تصفية حسب النوع", "Filter by type", language), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             filters.forEach { (key, label) ->
                 FilterChip(
                     selected = selectedType == key,
                     onClick = { selectedType = key },
                     label = { Text(label) },
+                    leadingIcon = if (selectedType == key) ({ Icon(Icons.Filled.CheckCircle, null, Modifier.size(15.dp)) }) else null,
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = HealthTokens.SoftTeal,
                         selectedLabelColor = HealthTokens.TealDark
@@ -618,7 +653,12 @@ private fun RecordsScreen(state: AuthUiState, language: String, onBack: () -> Un
                 )
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            HealthSectionTitle(tr("كل السجلات", "All records", language), modifier = Modifier.weight(1f))
+            Text("${visibleRecords.size}", color = Muted, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(10.dp))
         if (state.healthDataLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Teal)
         if (state.records.isEmpty() && !state.healthDataLoading) {
             EmptyRecordsCard(language, noSearchResults = false)
@@ -626,21 +666,11 @@ private fun RecordsScreen(state: AuthUiState, language: String, onBack: () -> Un
             EmptyRecordsCard(language, noSearchResults = true)
         }
         visibleRecords.forEach { record ->
-            Surface(Modifier.fillMaxWidth().padding(bottom = 10.dp).clickable { selectedRecord = record }, shape = RoundedCornerShape(18.dp), color = Color.White, tonalElevation = 1.dp) {
-                Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(record.title, Modifier.weight(1f), fontWeight = FontWeight.Bold, color = Ink)
-                        Text(record.date, color = Teal, fontSize = 11.sp)
-                    }
-                    Spacer(Modifier.height(7.dp))
-                    Text(recordTypeLabel(record.recordType, language), color = Muted, fontSize = 12.sp)
-                    if (record.facility.isNotBlank()) Text(record.facility, color = Muted, fontSize = 12.sp)
-                    if (record.clinician.isNotBlank()) Text(record.clinician, color = Muted, fontSize = 12.sp)
-                    if (record.summary.isNotBlank()) { Spacer(Modifier.height(9.dp)); Text(record.summary, color = Ink, fontSize = 14.sp, lineHeight = 21.sp) }
-                }
-            }
+            MedicalRecordCard(record, language) { selectedRecord = record }
+            Spacer(Modifier.height(10.dp))
         }
         state.error?.let { Text(localizeError(it, language), color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+        Spacer(Modifier.height(12.dp))
     }
     selectedRecord?.let { record ->
         ModalBottomSheet(
@@ -650,6 +680,55 @@ private fun RecordsScreen(state: AuthUiState, language: String, onBack: () -> Un
             dragHandle = { BottomSheetDefaults.DragHandle(color = HealthTokens.Border) }
         ) {
             MedicalRecordDetailsSheet(record, language) { selectedRecord = null }
+        }
+    }
+}
+
+@Composable
+private fun MedicalRecordCard(record: MedicalRecord, language: String, onClick: () -> Unit) {
+    val glyph = when (record.recordType) {
+        "visit" -> "visit"
+        "lab" -> "lab"
+        "imaging" -> "imaging"
+        "prescription" -> "prescription"
+        "vaccination" -> "vaccination"
+        "discharge" -> "discharge"
+        else -> "records"
+    }
+    Surface(
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp), color = Color.White,
+        border = androidx.compose.foundation.BorderStroke(1.dp, HealthTokens.Border)
+    ) {
+        Row(Modifier.padding(15.dp), verticalAlignment = Alignment.Top) {
+            HealthIconTile(glyph, Teal, HealthTokens.SoftTeal)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(record.title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                Spacer(Modifier.height(5.dp))
+                Text(recordTypeLabel(record.recordType, language), color = Teal, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                if (record.facility.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(record.facility, color = Muted, fontSize = 12.sp, maxLines = 1)
+                }
+                if (record.summary.isNotBlank()) {
+                    Spacer(Modifier.height(7.dp))
+                    Text(record.summary, color = Ink.copy(alpha = .82f), fontSize = 12.sp, lineHeight = 18.sp, maxLines = 2)
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = Muted, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(record.date, color = Muted, fontSize = 11.sp)
+                    if (record.clinician.isNotBlank()) {
+                        Spacer(Modifier.width(10.dp))
+                        Icon(Icons.Filled.Person, contentDescription = null, tint = Muted, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(record.clinician, color = Muted, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
+            Icon(Icons.Filled.ArrowOutward, contentDescription = tr("عرض التفاصيل", "View details", language), tint = Muted, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -689,7 +768,7 @@ private fun RecordDetailRow(label: String, value: String) {
 private fun EmptyRecordsCard(language: String, noSearchResults: Boolean) {
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Color.White) {
         Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            HealthIconTile(if (noSearchResults) "⌕" else "▤", Teal, HealthTokens.SoftTeal)
+            HealthIconTile(if (noSearchResults) "search" else "records", Teal, HealthTokens.SoftTeal)
             Spacer(Modifier.height(14.dp))
             Text(
                 if (noSearchResults) tr("لا توجد نتائج مطابقة", "No matching records", language)
@@ -707,69 +786,146 @@ private fun EmptyRecordsCard(language: String, noSearchResults: Boolean) {
 }
 
 @Composable
-private fun ProfileScreen(state: AuthUiState, vm: AuthViewModel, language: String, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
-        TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 0.dp)) { Text(tr("‹ الرئيسية", "‹ Home", language)) }
-        Text(tr("ملفي الصحي", "My health profile", language), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Ink)
-        Spacer(Modifier.height(4.dp))
-        Text(tr("معلوماتك الأساسية والطبية", "Your personal and medical information", language), color = Muted, fontSize = 14.sp)
-        Spacer(Modifier.height(16.dp))
-        if (state.profileLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Teal)
-        HealthTextField(tr("الاسم الكامل", "Full name", language), state.profile.fullName, onValueChange = { v -> vm.updateProfile { it.copy(fullName = v) } })
-        HealthTextField(
-            tr("تاريخ الميلاد", "Date of birth", language), state.profile.dateOfBirth,
-            { v -> vm.updateProfile { it.copy(dateOfBirth = v) } },
-            placeholder = "YYYY-MM-DD",
-            supportingText = if (isValidOptionalIsoDate(state.profile.dateOfBirth))
-                tr("استخدم التنسيق سنة-شهر-يوم", "Use year-month-day format", language)
-            else tr("أدخل التاريخ بصيغة YYYY-MM-DD", "Enter the date as YYYY-MM-DD", language),
-            isError = !isValidOptionalIsoDate(state.profile.dateOfBirth)
+private fun ProfileScreen(
+    state: AuthUiState,
+    language: String,
+    onLanguageChange: () -> Unit,
+    onProfileChange: (PatientProfile) -> Unit,
+    onSave: () -> Unit
+) {
+    val profile = state.profile
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp)) {
+        PageHeading(
+            title = tr("ملفي الصحي", "My health profile", language),
+            subtitle = tr("معلوماتك الأساسية والطبية بأمان", "Your personal and medical information, securely", language),
+            language = language,
+            onLanguageChange = onLanguageChange
         )
-        HealthChoiceField(
-            tr("الجنس", "Sex", language), state.profile.sex,
-            listOf("female" to tr("أنثى", "Female", language), "male" to tr("ذكر", "Male", language), "other" to tr("آخر", "Other", language)),
-            { v -> vm.updateProfile { it.copy(sex = v) } },
-            placeholder = tr("اختر الجنس (اختياري)", "Select sex (optional)", language)
-        )
-        HealthChoiceField(
-            tr("فصيلة الدم", "Blood type", language), state.profile.bloodType,
-            listOf("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-").map { it to it },
-            { v -> vm.updateProfile { it.copy(bloodType = v) } },
-            placeholder = tr("اختر فصيلة الدم", "Select blood type", language)
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f)) {
-                HealthTextField(tr("الطول (سم)", "Height (cm)", language), state.profile.heightCm,
-                    { v -> vm.updateProfile { it.copy(heightCm = v) } }, keyboardType = KeyboardType.Decimal)
-            }
-            Box(Modifier.weight(1f)) {
-                HealthTextField(tr("الوزن (كجم)", "Weight (kg)", language), state.profile.weightKg,
-                    { v -> vm.updateProfile { it.copy(weightKg = v) } }, keyboardType = KeyboardType.Decimal)
+        Spacer(Modifier.height(20.dp))
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = HealthTokens.SoftTeal) {
+            Row(Modifier.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = CircleShape, color = Color.White) {
+                    Icon(Icons.Filled.AccountCircle, contentDescription = null, tint = Teal, modifier = Modifier.padding(10.dp).size(32.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(profile.fullName.ifBlank { tr("ملفك الصحي", "Your health profile", language) }, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(3.dp))
+                    Text(tr("حدّث معلوماتك لتبقى دقيقة", "Keep your information accurate and up to date", language), color = Muted, fontSize = 11.sp)
+                }
+                if (state.profileLoading) CircularProgressIndicator(Modifier.size(20.dp), color = Teal, strokeWidth = 2.dp)
             }
         }
-        HealthTextField(tr("اسم جهة اتصال الطوارئ", "Emergency contact name", language), state.profile.emergencyContactName, onValueChange = { v -> vm.updateProfile { it.copy(emergencyContactName = v) } })
-        HealthTextField(
-            tr("هاتف جهة اتصال الطوارئ", "Emergency contact phone", language), state.profile.emergencyContactPhone,
-            { v -> vm.updateProfile { it.copy(emergencyContactPhone = v) } },
-            keyboardType = KeyboardType.Phone
+        Spacer(Modifier.height(20.dp))
+        if (state.profileLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Teal)
+
+        ProfileSection("person", tr("المعلومات الشخصية", "Personal information", language), tr("بيانات التعريف الأساسية", "Basic identifying details", language)) {
+            HealthTextField(tr("الاسم الكامل", "Full name", language), profile.fullName, onValueChange = { onProfileChange(profile.copy(fullName = it)) })
+            HealthTextField(
+                tr("تاريخ الميلاد", "Date of birth", language), profile.dateOfBirth,
+                { onProfileChange(profile.copy(dateOfBirth = it)) },
+                placeholder = "YYYY-MM-DD",
+                supportingText = if (isValidOptionalIsoDate(profile.dateOfBirth))
+                    tr("استخدم التنسيق سنة-شهر-يوم", "Use year-month-day format", language)
+                else tr("أدخل التاريخ بصيغة YYYY-MM-DD", "Enter the date as YYYY-MM-DD", language),
+                isError = !isValidOptionalIsoDate(profile.dateOfBirth)
+            )
+            HealthChoiceField(
+                tr("الجنس", "Sex", language), profile.sex,
+                listOf("female" to tr("أنثى", "Female", language), "male" to tr("ذكر", "Male", language), "other" to tr("آخر", "Other", language)),
+                { onProfileChange(profile.copy(sex = it)) },
+                placeholder = tr("اختر الجنس (اختياري)", "Select sex (optional)", language)
+            )
+            HealthChoiceField(
+                tr("فصيلة الدم", "Blood type", language), profile.bloodType,
+                listOf("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-").map { it to it },
+                { onProfileChange(profile.copy(bloodType = it)) },
+                placeholder = tr("اختر فصيلة الدم", "Select blood type", language)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        ProfileSection("height", tr("القياسات الجسدية", "Body measurements", language), tr("تُستخدم القيم كما أدخلتها دون تقدير", "Values are stored as entered, without estimation", language)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.weight(1f)) {
+                    HealthTextField(tr("الطول (سم)", "Height (cm)", language), profile.heightCm,
+                        { onProfileChange(profile.copy(heightCm = it)) }, keyboardType = KeyboardType.Decimal)
+                }
+                Box(Modifier.weight(1f)) {
+                    HealthTextField(tr("الوزن (كجم)", "Weight (kg)", language), profile.weightKg,
+                        { onProfileChange(profile.copy(weightKg = it)) }, keyboardType = KeyboardType.Decimal)
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        ProfileSection("phone", tr("جهة اتصال الطوارئ", "Emergency contact", language), tr("شخص يمكن التواصل معه عند الحاجة", "Someone who can be contacted when needed", language)) {
+            HealthTextField(tr("اسم جهة اتصال الطوارئ", "Emergency contact name", language), profile.emergencyContactName, onValueChange = { onProfileChange(profile.copy(emergencyContactName = it)) })
+            HealthTextField(
+                tr("هاتف جهة اتصال الطوارئ", "Emergency contact phone", language), profile.emergencyContactPhone,
+                { onProfileChange(profile.copy(emergencyContactPhone = it)) }, keyboardType = KeyboardType.Phone
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        ProfileSection("conditions", tr("المعلومات الطبية", "Medical information", language), tr("سجّل المعلومات التي أكدها مختص صحي", "Record information confirmed by a healthcare professional", language)) {
+            HealthTextField(
+                tr("الحساسية", "Allergies", language), profile.allergies,
+                { onProfileChange(profile.copy(allergies = it)) },
+                supportingText = tr("اذكر المواد التي أُبلغت بوجود حساسية منها", "List allergies that have been identified for you", language),
+                singleLine = false, minLines = 2
+            )
+            HealthTextField(
+                tr("الحالات الصحية", "Health conditions", language), profile.conditions,
+                { onProfileChange(profile.copy(conditions = it)) },
+                supportingText = tr("أضف الحالات التي تم تشخيصها من مختص صحي", "Add conditions diagnosed by a healthcare professional", language),
+                singleLine = false, minLines = 2
+            )
+        }
+        Spacer(Modifier.height(18.dp))
+        PrimaryAction(
+            tr("حفظ الملف الصحي", "Save health profile", language),
+            state.profileLoading, onSave,
+            enabled = isValidOptionalIsoDate(profile.dateOfBirth)
         )
-        HealthTextField(
-            tr("الحساسية", "Allergies", language), state.profile.allergies,
-            { v -> vm.updateProfile { it.copy(allergies = v) } },
-            supportingText = tr("اذكر المواد التي أُبلغت بوجود حساسية منها", "List allergies that have been identified for you", language),
-            singleLine = false, minLines = 2
-        )
-        HealthTextField(
-            tr("الحالات الصحية", "Health conditions", language), state.profile.conditions,
-            { v -> vm.updateProfile { it.copy(conditions = v) } },
-            supportingText = tr("أضف الحالات التي تم تشخيصها من مختص صحي", "Add conditions diagnosed by a healthcare professional", language),
-            singleLine = false, minLines = 2
-        )
-        Spacer(Modifier.height(4.dp))
-        PrimaryAction(tr("حفظ الملف الصحي", "Save health profile", language), state.profileLoading, vm::saveProfile, enabled = isValidOptionalIsoDate(state.profile.dateOfBirth))
         state.message?.let { Spacer(Modifier.height(10.dp)); Text(localizeMessage(it, language), color = Teal, fontSize = 12.sp) }
         state.error?.let { Spacer(Modifier.height(10.dp)); Text(localizeError(it, language), color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun PageHeading(title: String, subtitle: String, language: String, onLanguageChange: () -> Unit) {
+    Row(verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+        TextButton(onClick = onLanguageChange, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+            Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(if (language == "ar") "EN" else "ع", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun ProfileSection(icon: String, title: String, description: String, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = Color.White,
+        border = androidx.compose.foundation.BorderStroke(1.dp, HealthTokens.Border)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HealthIconTile(icon, Teal, HealthTokens.SoftTeal)
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(2.dp))
+                    Text(description, color = Muted, fontSize = 11.sp)
+                }
+            }
+            Spacer(Modifier.height(15.dp))
+            content()
+        }
     }
 }
 
@@ -787,17 +943,17 @@ private fun WhatsNewSheet(language: String, onContinue: () -> Unit) {
             }
         }
         Spacer(Modifier.height(22.dp))
-        WhatsNewRow("⌂", tr("رئيسية أوضح", "A clearer home", language), tr("هيكل تحميل هادئ وبطاقات أوضح دون عرض بيانات غير متوفرة.", "Calm loading skeletons and clearer cards without inventing missing data.", language))
+        WhatsNewRow("home", tr("رئيسية أوضح", "A clearer home", language), tr("هيكل تحميل هادئ وبطاقات أوضح دون عرض بيانات غير متوفرة.", "Calm loading skeletons and clearer cards without inventing missing data.", language))
         Spacer(Modifier.height(15.dp))
-        WhatsNewRow("⌁", tr("سجل زمني موثوق", "Verified measurement timeline", language), tr("يعرض القياسات المؤرخة من مصادر سريرية أو مزود موثّق أو جهاز موثّق فقط.", "Shows dated measurements only from clinical, provider-verified or device-verified sources.", language))
+        WhatsNewRow("info", tr("سجل زمني موثوق", "Verified measurement timeline", language), tr("يعرض القياسات المؤرخة من مصادر سريرية أو مزود موثّق أو جهاز موثّق فقط.", "Shows dated measurements only from clinical, provider-verified or device-verified sources.", language))
         Spacer(Modifier.height(15.dp))
-        WhatsNewRow("▤", tr("السجلات الطبية", "Medical records", language), tr("عرض الزيارات والتحاليل والوصفات والوثائق المرتبطة بملفك.", "View visits, lab results, prescriptions and documents linked to your profile.", language))
+        WhatsNewRow("records", tr("السجلات الطبية", "Medical records", language), tr("عرض الزيارات والتحاليل والوصفات والوثائق المرتبطة بملفك.", "View visits, lab results, prescriptions and documents linked to your profile.", language))
         Spacer(Modifier.height(15.dp))
-        WhatsNewRow("✎", tr("نماذج أسهل", "Simpler forms", language), tr("اختيارات منظمة للجنس وفصيلة الدم مع تنبيه لتنسيق تاريخ الميلاد.", "Structured sex and blood type choices with date format guidance.", language))
+        WhatsNewRow("edit", tr("نماذج أسهل", "Simpler forms", language), tr("اختيارات منظمة للجنس وفصيلة الدم مع تنبيه لتنسيق تاريخ الميلاد.", "Structured sex and blood type choices with date format guidance.", language))
         Spacer(Modifier.height(15.dp))
-        WhatsNewRow("◫", tr("تفاصيل السجل", "Record details", language), tr("اضغط على أي سجل لعرض تفاصيله في نافذة سفلية سهلة الإغلاق.", "Tap any record to inspect its details in a dismissible bottom sheet.", language))
+        WhatsNewRow("records", tr("تفاصيل السجل", "Record details", language), tr("اضغط على أي سجل لعرض تفاصيله في نافذة سفلية سهلة الإغلاق.", "Tap any record to inspect its details in a dismissible bottom sheet.", language))
         Spacer(Modifier.height(15.dp))
-        WhatsNewRow("ع", tr("العربية والإنجليزية", "Arabic and English", language), tr("تحسين تجربة الاتجاه من اليمين إلى اليسار ومن اليسار إلى اليمين.", "Improved right-to-left and left-to-right experiences.", language))
+        WhatsNewRow("language", tr("العربية والإنجليزية", "Arabic and English", language), tr("تحسين تجربة الاتجاه من اليمين إلى اليسار ومن اليسار إلى اليمين.", "Improved right-to-left and left-to-right experiences.", language))
         Spacer(Modifier.height(24.dp))
         PrimaryAction(tr("متابعة", "Continue", language), false, onContinue)
         Spacer(Modifier.height(8.dp))
@@ -864,6 +1020,43 @@ private fun localizeMessage(message: String, language: String): String {
         message.contains("تم تسجيل الدخول") -> "Signed in successfully."
         message.contains("تم حفظ ملفك الصحي") -> "Your health profile has been saved."
         else -> message
+    }
+}
+
+
+@Preview(name = "Medical records · Arabic", showBackground = true, widthDp = 393, heightDp = 852)
+@Composable
+private fun MedicalRecordsScreenPreview() {
+    MomkenHealthTheme {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            RecordsScreen(AuthUiState(), language = "ar", onLanguageChange = {})
+        }
+    }
+}
+
+@Preview(name = "Health profile · Arabic", showBackground = true, widthDp = 393, heightDp = 852)
+@Composable
+private fun HealthProfileScreenPreview() {
+    MomkenHealthTheme {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            ProfileScreen(
+                state = AuthUiState(),
+                language = "ar",
+                onLanguageChange = {},
+                onProfileChange = {},
+                onSave = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "Medical records · English", showBackground = true, widthDp = 393, heightDp = 852)
+@Composable
+private fun MedicalRecordsScreenEnglishPreview() {
+    MomkenHealthTheme {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            RecordsScreen(AuthUiState(), language = "en", onLanguageChange = {})
+        }
     }
 }
 
