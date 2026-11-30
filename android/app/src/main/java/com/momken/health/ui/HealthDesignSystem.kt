@@ -6,9 +6,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -22,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -97,11 +103,48 @@ fun HealthTextField(
     }
 }
 
+private fun healthGlyphIcon(glyph: String): ImageVector = when (glyph) {
+    "♥", "heart" -> Icons.Filled.Favorite
+    "O₂", "oxygen" -> Icons.Filled.Air
+    "↕", "height" -> Icons.Filled.Straighten
+    "⚖", "scale" -> Icons.Filled.Scale
+    "◌", "glucose" -> Icons.Filled.WaterDrop
+    "盾", "privacy" -> Icons.Filled.HealthAndSafety
+    "▤", "records" -> Icons.Filled.FolderOpen
+    "◉", "profile" -> Icons.Filled.AccountCircle
+    "⌕", "search" -> Icons.Filled.Search
+    "↗", "open" -> Icons.Filled.ArrowOutward
+    "⌂", "home" -> Icons.Filled.Home
+    "!", "allergy" -> Icons.Filled.WarningAmber
+    "+", "conditions" -> Icons.Filled.MedicalInformation
+    "visit" -> Icons.Filled.EventNote
+    "lab" -> Icons.Filled.Science
+    "imaging" -> Icons.Filled.Image
+    "prescription" -> Icons.Filled.Medication
+    "vaccination" -> Icons.Filled.Vaccines
+    "discharge" -> Icons.Filled.Description
+    "date" -> Icons.Filled.CalendarMonth
+    "phone" -> Icons.Filled.Call
+    "blood" -> Icons.Filled.Bloodtype
+    "person" -> Icons.Filled.Person
+    "edit" -> Icons.Filled.Edit
+    "language" -> Icons.Filled.Language
+    "info" -> Icons.Filled.Info
+    "back" -> Icons.Filled.ArrowBack
+    "next" -> Icons.Filled.ChevronRight
+    else -> Icons.Filled.HealthAndSafety
+}
+
 @Composable
 fun HealthIconTile(glyph: String, tint: Color, background: Color, modifier: Modifier = Modifier) {
-    Surface(modifier, color = background, shape = RoundedCornerShape(13.dp)) {
-        Box(Modifier.padding(10.dp), contentAlignment = Alignment.Center) {
-            Text(glyph, color = tint, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Surface(modifier.size(44.dp), color = background, shape = RoundedCornerShape(14.dp)) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = healthGlyphIcon(glyph),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }
@@ -126,7 +169,7 @@ fun HealthChoiceField(
                 readOnly = true,
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = placeholder?.let { { Text(it, color = HealthTokens.Muted.copy(alpha = .8f)) } },
-                trailingIcon = { Text("⌄", color = HealthTokens.Muted, fontSize = 18.sp) },
+                trailingIcon = { Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = HealthTokens.Muted, modifier = Modifier.size(22.dp)) },
                 shape = RoundedCornerShape(HealthTokens.RadiusSmall),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = HealthTokens.Ink),
                 colors = OutlinedTextFieldDefaults.colors(
