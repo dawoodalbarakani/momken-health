@@ -87,3 +87,25 @@ func validGTIN(s string) bool {
 	c := s[len(s)-1]
 	return c >= '0' && c <= '9' && int(c-'0') == (10-sum%10)%10
 }
+
+// validateImportSourceReferences prevents a verified source from being used as
+// a trust wrapper for product records hosted by unrelated domains.
+func validateImportSourceReferences(payload ImportPayload, sourceBaseURL string) error {
+	base, err := url.ParseRequestURI(strings.TrimSpace(sourceBaseURL))
+	if err != nil || base.Scheme != "https" || base.Hostname() == "" || base.User != nil {
+		return errors.New("verified source has an invalid HTTPS base URL")
+	}
+	seen := make(map[string]struct{}, len(payload.Products))
+	for i, product := range payload.Products {
+		reference, parseErr := url.ParseRequestURI(strings.TrimSpace(product.SourceReference))
+		if parseErr != nil || reference.Scheme != "https" || reference.Hostname() == "" || reference.User != nil || !strings.EqualFold(reference.Hostname(), base.Hostname()) || reference.Port() != base.Port() {
+			return fmt.Errorf("product %d source_reference is outside the verified source host", i)
+		}
+		canonical := strings.ToLower(reference.Scheme+"://"+reference.Host) + reference.EscapedPath() + "?" + reference.RawQuery + "#" + reference.Fragment
+		if _, exists := seen[canonical]; exists {
+			return fmt.Errorf("duplicate source_reference %q", product.SourceReference)
+		}
+		seen[canonical] = struct{}{}
+	}
+	return nil
+}

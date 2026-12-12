@@ -42,7 +42,7 @@ func TestApplyMigrationsIsIdempotent(t *testing.T) {
 	if !exists {
 		t.Fatal("momken.audit_events table was not created")
 	}
-	for _, table := range []string{"users", "otp_challenges", "sessions", "user_roles"} {
+	for _, table := range []string{"users", "otp_challenges", "sessions", "user_roles", "patient_sync_consents", "patient_encrypted_sync_snapshots", "patient_sync_idempotency"} {
 		var present bool
 		if err := db.QueryRowContext(ctx, "SELECT to_regclass($1) IS NOT NULL", "momken."+table).Scan(&present); err != nil {
 			t.Fatalf("check %s: %v", table, err)

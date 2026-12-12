@@ -1,7 +1,6 @@
 <resources>
     <style name="Theme.MomkenHealth.Starting" parent="Theme.MomkenHealth">
-        <item name="android:windowSplashScreenBackground">#F4F7F6</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_health_splash</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">#E8F3F1</item>
+        <item name="android:windowSplashScreenBackground">#F2F2F7</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher</item>
     </style>
 </resources>

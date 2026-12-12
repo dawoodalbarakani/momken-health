@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
 )
@@ -102,7 +101,7 @@ func scanProduct(row interface{ Scan(...any) error }) (Product, error) {
 	return p, err
 }
 func (s SQLStore) Search(ctx context.Context, q string, limit int) ([]Product, error) {
-	rows, err := s.DB.QueryContext(ctx, productSelect+` WHERE (p.brand_name_en ILIKE '%'||$1||'%' OR p.brand_name_ar ILIKE '%'||$1||'%' OR p.generic_name_en ILIKE '%'||$1||'%' OR p.generic_name_ar ILIKE '%'||$1||'%' OR EXISTS(SELECT 1 FROM momken.drug_product_ingredients pi JOIN momken.drug_ingredients i ON i.id=pi.ingredient_id WHERE pi.product_id=p.id AND (i.inn_en ILIKE '%'||$1||'%' OR i.inn_ar ILIKE '%'||$1||'%'))) ORDER BY (p.verified_at IS NOT NULL) DESC, p.brand_name_en LIMIT $2`, q, limit)
+	rows, err := s.DB.QueryContext(ctx, productSelect+` WHERE p.verified_at IS NOT NULL AND COALESCE(rs.active,FALSE)=TRUE AND rs.reviewed_at IS NOT NULL AND rs.trust_level IN ('national_regulator','government','recognized_reference') AND (p.brand_name_en ILIKE '%'||$1||'%' OR p.brand_name_ar ILIKE '%'||$1||'%' OR p.generic_name_en ILIKE '%'||$1||'%' OR p.generic_name_ar ILIKE '%'||$1||'%' OR EXISTS(SELECT 1 FROM momken.drug_product_ingredients pi JOIN momken.drug_ingredients i ON i.id=pi.ingredient_id WHERE pi.product_id=p.id AND (i.inn_en ILIKE '%'||$1||'%' OR i.inn_ar ILIKE '%'||$1||'%'))) ORDER BY (p.verified_at IS NOT NULL) DESC, p.brand_name_en LIMIT $2`, q, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +117,7 @@ func (s SQLStore) Search(ctx context.Context, q string, limit int) ([]Product, e
 	return out, rows.Err()
 }
 func (s SQLStore) ByBarcode(ctx context.Context, code string) (Product, error) {
-	return scanProduct(s.DB.QueryRowContext(ctx, productSelect+` JOIN momken.drug_packages dp ON dp.product_id=p.id WHERE dp.barcode=$1`, code))
+	return scanProduct(s.DB.QueryRowContext(ctx, productSelect+` JOIN momken.drug_packages dp ON dp.product_id=p.id WHERE p.verified_at IS NOT NULL AND COALESCE(rs.active,FALSE)=TRUE AND rs.reviewed_at IS NOT NULL AND rs.trust_level IN ('national_regulator','government','recognized_reference') AND dp.barcode=$1`, code))
 }
 func (s SQLStore) Alternatives(ctx context.Context, id string, limit int) ([]Product, error) {
 	base, err := scanProduct(s.DB.QueryRowContext(ctx, productSelect+` WHERE p.id::text=$1`, id))
@@ -146,7 +145,29 @@ func (s SQLStore) Alternatives(ctx context.Context, id string, limit int) ([]Pro
 	return out, rows.Err()
 }
 
-var barcodePattern = regexp.MustCompile(`^[0-9]{8,14}$`)
+func validBarcode(code string) bool {
+	if len(code) != 8 && len(code) != 12 && len(code) != 13 && len(code) != 14 {
+		return false
+	}
+	var sum int
+	weight := 3
+	for i := len(code) - 2; i >= 0; i-- {
+		if code[i] < '0' || code[i] > '9' {
+			return false
+		}
+		sum += int(code[i]-'0') * weight
+		if weight == 3 {
+			weight = 1
+		} else {
+			weight = 3
+		}
+	}
+	last := code[len(code)-1]
+	if last < '0' || last > '9' {
+		return false
+	}
+	return int(last-'0') == (10-sum%10)%10
+}
 
 type Handler struct{ Store Store }
 
@@ -170,7 +191,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		out, err = h.Store.Search(r.Context(), q, 30)
 	case strings.HasPrefix(r.URL.Path, "/v1/drugs/barcode/"):
 		code := strings.TrimPrefix(r.URL.Path, "/v1/drugs/barcode/")
-		if !barcodePattern.MatchString(code) {
+		if !validBarcode(code) {
 			http.Error(w, `{"error":"invalid_barcode"}`, 400)
 			return
 		}

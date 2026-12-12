@@ -15,6 +15,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
@@ -32,19 +35,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 
 object HealthTokens {
-    val Ink = Color(0xFF183331)
-    val Teal = Color(0xFF087E80)
-    val TealDark = Color(0xFF075D60)
-    val Canvas = Color(0xFFF4F7F6)
+    val Ink = Color(0xFF1C1C1E)
+    val Rose = Color(0xFFFF2D55)
+    val RoseDark = Color(0xFFD91F46)
+    val RoseBright = Color(0xFFFF6B8A)
+    val RoseSecondary = Color(0xFFFF6B81)
+    val DarkCanvas = Color(0xFF000000)
+    val DarkSurface = Color(0xFF1C1C1E)
+    val DarkSurfaceElevated = Color(0xFF2C2C2E)
+    val Canvas = Color(0xFFF2F2F7)
     val Surface = Color(0xFFFFFFFF)
-    val Muted = Color(0xFF607471)
-    val Border = Color(0xFFDCE6E3)
-    val SoftTeal = Color(0xFFE8F3F1)
-    val SoftBlue = Color(0xFFEEF3F8)
-    val SoftAmber = Color(0xFFFAF3E8)
-    val Error = Color(0xFFB42318)
+    val Muted = Color(0xFF6C6C70)
+    val Border = Color(0xFFE5E5EA)
+    // Semantic accents only; cards always use the active theme's surface roles.
+    val SoftRose = Color(0xFFFFEEF1)
+    val SoftBlue = Color(0xFFF2F2F7)
+    val SoftAmber = Color(0xFFFFF4E5)
+    val Error = Color(0xFFFF3B30)
     val RadiusLarge = 24.dp
     val RadiusMedium = 18.dp
     val RadiusSmall = 14.dp
@@ -55,6 +67,52 @@ object HealthTokens {
     val Space5 = 24.dp
     val Space6 = 32.dp
 }
+
+internal fun momkenHealthLightColorScheme(): ColorScheme = lightColorScheme(
+    primary = HealthTokens.Rose,
+    onPrimary = Color.White,
+    secondary = HealthTokens.RoseSecondary,
+    onSecondary = Color.White,
+    background = HealthTokens.Canvas,
+    onBackground = HealthTokens.Ink,
+    surface = HealthTokens.Surface,
+    onSurface = HealthTokens.Ink,
+    surfaceVariant = HealthTokens.Surface,
+    onSurfaceVariant = HealthTokens.Muted,
+    outline = HealthTokens.Border,
+    primaryContainer = HealthTokens.Surface,
+    onPrimaryContainer = HealthTokens.Ink,
+    secondaryContainer = HealthTokens.Surface,
+    onSecondaryContainer = HealthTokens.Ink,
+    tertiaryContainer = HealthTokens.Surface,
+    onTertiaryContainer = HealthTokens.Ink,
+    error = HealthTokens.Error,
+    errorContainer = HealthTokens.Surface,
+    onErrorContainer = HealthTokens.Ink
+)
+
+internal fun momkenHealthDarkColorScheme(): ColorScheme = darkColorScheme(
+    primary = HealthTokens.RoseBright,
+    onPrimary = Color(0xFF3A0715),
+    secondary = Color(0xFFFF9CAF),
+    onSecondary = Color(0xFF3A0715),
+    background = HealthTokens.DarkCanvas,
+    onBackground = Color(0xFFF2F2F7),
+    surface = HealthTokens.DarkSurface,
+    onSurface = Color(0xFFF6EDEF),
+    surfaceVariant = HealthTokens.DarkSurfaceElevated,
+    onSurfaceVariant = Color(0xFFAEAEB2),
+    outline = Color(0xFF48484A),
+    primaryContainer = HealthTokens.DarkSurfaceElevated,
+    onPrimaryContainer = Color(0xFFF2F2F7),
+    secondaryContainer = HealthTokens.DarkSurfaceElevated,
+    onSecondaryContainer = Color(0xFFF2F2F7),
+    tertiaryContainer = HealthTokens.DarkSurfaceElevated,
+    onTertiaryContainer = Color(0xFFF2F2F7),
+    error = Color(0xFFFFB4AB),
+    errorContainer = HealthTokens.DarkSurfaceElevated,
+    onErrorContainer = Color(0xFFF2F2F7)
+)
 
 @Composable
 fun HealthSectionTitle(title: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
@@ -179,7 +237,11 @@ fun HealthChoiceField(
                     unfocusedContainerColor = MaterialTheme.colorScheme.surface
                 )
             )
-            Box(Modifier.matchParentSize().clickable(onClickLabel = label) { expanded = true })
+            Box(
+                Modifier.matchParentSize()
+                    .semantics { contentDescription = label }
+                    .clickable(onClickLabel = label, role = Role.Button) { expanded = true }
+            )
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 options.forEach { (key, title) ->
                     DropdownMenuItem(

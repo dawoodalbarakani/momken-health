@@ -24,10 +24,16 @@ val healthFeatureCatalog = listOf(
     HealthFeature("family", "مشاركة الأسرة", "Family sharing", "إدارة مشاركة المعلومات بموافقة واضحة", "Manage information sharing with explicit consent", "♧", "tools"),
     HealthFeature("insurance", "التأمين الصحي", "Health coverage", "حفظ معلومات التغطية والوثائق", "Keep coverage details and documents", "▣", "tools"),
     HealthFeature("emergency", "بطاقة الطوارئ", "Emergency card", "عرض معلومات الطوارئ التي اخترت حفظها", "View emergency details you chose to save", "!", "tools"),
+    HealthFeature("health-connect", "مصدر البيانات الصحية", "Health Connect", "قراءة الخطوات والنوم من المصادر التي تسمح بها", "Read steps and sleep from sources you authorize", "⇄", "wellness"),
     HealthFeature("health-goals", "الأهداف الصحية", "Health goals", "تنظيم أهداف العافية ومتابعة التقدم", "Organize wellness goals and track progress", "◎", "wellness")
 )
 
 fun featureById(id: String): HealthFeature? = healthFeatureCatalog.firstOrNull { it.id == id }
+
+fun healthFeatureTitle(featureId: String, language: String): String {
+    val feature = featureById(featureId) ?: return if (language == "ar") "تفاصيل الخدمة" else "Service details"
+    return if (language == "ar") feature.titleAr else feature.titleEn
+}
 
 fun demoEntriesFor(featureId: String, language: String): List<Pair<String, String>> {
     val ar = language == "ar"
@@ -53,6 +59,7 @@ fun demoEntriesFor(featureId: String, language: String): List<Pair<String, Strin
         "family" -> listOf((if (ar) "مشاركة الأسرة" else "Family sharing") to (if (ar) "لا توجد مشاركات نشطة. لا تتم مشاركة البيانات تلقائياً." else "No active shares. Data is never shared automatically."))
         "insurance" -> listOf((if (ar) "وثائق التغطية" else "Coverage documents") to (if (ar) "لا توجد وثائق تأمين مضافة" else "No coverage documents added"))
         "emergency" -> listOf((if (ar) "معلومات الطوارئ" else "Emergency information") to (if (ar) "أضف معلومات الطوارئ الاختيارية من ملفك الصحي" else "Add optional emergency information in your health profile"))
+        "health-connect" -> listOf((if (ar) "Health Connect" else "Health Connect") to (if (ar) "قراءة محلية بموافقتك فقط" else "Local read access with your permission"))
         "health-goals" -> listOf((if (ar) "أهداف العافية" else "Wellness goals") to (if (ar) "لم تتم إضافة أهداف بعد" else "No goals added yet"))
         else -> emptyList()
     }
@@ -66,8 +73,13 @@ fun buildDemoEntry(title: String, detail: String): Pair<String, String>? {
     return cleanTitle.take(80) to cleanDetail.take(240)
 }
 
-data class AppointmentDraft(val date: String, val time: String, val visitType: String) {
-    fun isValid(): Boolean = date.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && time.matches(Regex("([01]\\d|2[0-3]):[0-5]\\d")) && visitType.isNotBlank()
+data class AppointmentDraft(val date: String, val time: String, val visitType: String, val providerName: String = "", val providerSpecialty: String = "", val facilityName: String = "", val location: String = "", val visitMode: String = "in-person") {
+    fun isValid(today: java.time.LocalDate = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Aden"))): Boolean {
+        val parsedDate = runCatching { java.time.LocalDate.parse(date) }.getOrNull() ?: return false
+        val parsedTime = runCatching { java.time.LocalTime.parse(time) }.getOrNull() ?: return false
+        return parsedDate.isAfter(today) && parsedTime.minute in 0..59 && visitType in setOf("consultation", "follow-up", "checkup") &&
+            providerName.length <= 160 && providerSpecialty.length <= 120 && facilityName.length <= 160 && location.length <= 240 && visitMode in setOf("in-person", "video", "phone")
+    }
 }
 
 data class MedicationDraft(val name: String, val dose: String, val frequency: String) {

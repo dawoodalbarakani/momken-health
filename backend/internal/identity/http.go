@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -58,6 +59,11 @@ func (h HTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(e, ErrTooManyRequests) {
 			writeJSON(w, 429, map[string]string{"error": "too_many_requests"})
+			return
+		}
+		if errors.Is(e, ErrDeliveryFailed) {
+			slog.Warn("OTP delivery failed", "error", e)
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "otp_delivery_failed"})
 			return
 		}
 		if e != nil {

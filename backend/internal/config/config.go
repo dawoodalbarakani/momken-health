@@ -8,10 +8,11 @@ import (
 )
 
 type Config struct {
-	Port          string
-	DatabaseURL   string
-	OTPHMACSecret string
-	DevOTPCode    string
+	Port           string
+	DatabaseURL    string
+	OTPHMACSecret  string
+	DevOTPCode     string
+	WhatsAppAPIKey string
 }
 
 var devOTPPattern = regexp.MustCompile(`^[0-9]{6}$`)
@@ -38,5 +39,6 @@ func Load() (Config, error) {
 			return Config{}, errors.New("DEV_OTP_CODE must be exactly six digits")
 		}
 	}
-	return Config{Port: port, DatabaseURL: databaseURL, OTPHMACSecret: secret, DevOTPCode: devCode}, nil
+	apiKey := strings.TrimSpace(os.Getenv("wa_momken_api_key"))
+	return Config{Port: port, DatabaseURL: databaseURL, OTPHMACSecret: secret, DevOTPCode: devCode, WhatsAppAPIKey: apiKey}, nil
 }

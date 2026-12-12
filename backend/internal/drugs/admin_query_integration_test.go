@@ -42,3 +42,31 @@ func TestAdminUsersQueryScansJSONRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAdminPatientsQueryScansNullableFieldsAndPagination(t *testing.T) {
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("DATABASE_URL is not configured; integration test requires PostgreSQL")
+	}
+	db, err := sql.Open("pgx", databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	rows, err := db.QueryContext(context.Background(), `SELECT u.id::text,COALESCE(p.full_name,''),u.phone_e164,p.date_of_birth,p.sex,p.blood_type,p.updated_at FROM momken.patient_profiles p JOIN momken.users u ON u.id=p.user_id WHERE u.status <> 'deleted' AND ($1='' OR p.full_name ILIKE $2 OR u.phone_e164 ILIKE $2) ORDER BY p.updated_at DESC,u.id DESC LIMIT $3 OFFSET $4`, "", "%%", 50, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, name, phone string
+		var dob, sex, blood sql.NullString
+		var updated time.Time
+		if err := rows.Scan(&id, &name, &phone, &dob, &sex, &blood, &updated); err != nil {
+			t.Fatalf("scan failed: %v", err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+}

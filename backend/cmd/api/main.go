@@ -13,13 +13,17 @@ import (
 	"time"
 
 	"github.com/dawoodalbarakani/momken-health/backend/internal/activity"
+	"github.com/dawoodalbarakani/momken-health/backend/internal/appointments"
 	"github.com/dawoodalbarakani/momken-health/backend/internal/care"
 	"github.com/dawoodalbarakani/momken-health/backend/internal/config"
 	"github.com/dawoodalbarakani/momken-health/backend/internal/database"
 	"github.com/dawoodalbarakani/momken-health/backend/internal/drugs"
+	"github.com/dawoodalbarakani/momken-health/backend/internal/healthconnect"
 	"github.com/dawoodalbarakani/momken-health/backend/internal/httpapi"
 	"github.com/dawoodalbarakani/momken-health/backend/internal/identity"
+	"github.com/dawoodalbarakani/momken-health/backend/internal/journal"
 	"github.com/dawoodalbarakani/momken-health/backend/internal/patient"
+	"github.com/dawoodalbarakani/momken-health/backend/internal/syncvault"
 )
 
 type sqlPinger struct{ db *sql.DB }
@@ -49,7 +53,7 @@ func main() {
 
 	server := &http.Server{
 		Addr:              "127.0.0.1:" + cfg.Port,
-		Handler:           newRouter(db, cfg.OTPHMACSecret, cfg.DevOTPCode),
+		Handler:           newRouter(db, cfg.OTPHMACSecret, cfg.DevOTPCode, cfg.WhatsAppAPIKey),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -70,24 +74,47 @@ func main() {
 	}
 }
 
-func newRouter(db *sql.DB, otpSecret, devOTPCode string) http.Handler {
+func newRouter(db *sql.DB, otpSecret, devOTPCode, whatsappAPIKey string) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/health/", httpapi.NewHealthHandler(sqlPinger{db: db}))
 	store := identity.Store{DB: db}
-	auth := identity.HTTPHandler{Service: identity.Service{Store: store, HMACSecret: otpSecret, DevOTPCode: devOTPCode}}
+	var sms identity.SMSDelivery
+	if whatsappAPIKey != "" {
+		sms = identity.MomkenWhatsAppDelivery{APIKey: whatsappAPIKey}
+	}
+	auth := identity.HTTPHandler{Service: identity.Service{Store: store, SMS: sms, HMACSecret: otpSecret, DevOTPCode: devOTPCode}}
 	mux.Handle("/v1/auth/", auth)
 	mux.Handle("/v1/auth/logout", identity.LogoutHandler{Store: store})
 	mux.Handle("/v1/patient/profile", identity.RequireSession(store, identity.RequireRoles("patient")(patient.Handler{Store: patient.SQLStore{DB: db}})))
+	mux.Handle("/v1/patient/sync/", identity.RequireSession(store, identity.RequireRoles("patient")(syncvault.Handler{Store: syncvault.SQLStore{DB: db}})))
 	healthData := identity.RequireSession(store, identity.RequireRoles("patient")(patient.HealthDataHandler{Store: patient.SQLHealthDataStore{DB: db}}))
 	mux.Handle("/v1/patient/dashboard", healthData)
 	mux.Handle("/v1/patient/records", healthData)
 	mux.Handle("/v1/patient/activity", identity.RequireSession(store, identity.RequireRoles("patient")(activity.Handler{Store: activity.SQLStore{DB: db}})))
+	journalHandler := identity.RequireSession(store, identity.RequireRoles("patient")(journal.Handler{Store: journal.SQLStore{DB: db}}))
+	mux.Handle("/v1/patient/journal", journalHandler)
+	mux.Handle("/v1/patient/journal/", journalHandler)
 	drugHandler := identity.RequireSession(store, identity.RequireRoles("patient")(drugs.Handler{Store: drugs.SQLStore{DB: db}}))
-	adminDrugHandler := identity.RequireSession(store, identity.RequireAdminOrDemoReadOnly(drugs.AdminHandler{DB: db}))
+	adminDrugHandler := identity.RequireSession(store, identity.RequireAdminOrDemoDevelopment(os.Getenv("APP_ENV") == "development")(drugs.AdminHandler{DB: db}))
 	mux.Handle("/v1/admin/", adminDrugHandler)
 	mux.Handle("/v1/drugs/search", drugHandler)
 	mux.Handle("/v1/drugs/barcode/", drugHandler)
 	mux.Handle("/v1/drugs/", drugHandler)
+	healthConnectHandler := identity.RequireSession(store, identity.RequireRoles("patient")(healthconnect.Handler{Store: healthconnect.SQLStore{DB: db}}))
+	mux.Handle("/v1/patient/health-connect", healthConnectHandler)
+	mux.Handle("/v1/patient/health-connect/", healthConnectHandler)
+	appointmentHandler := appointments.Handler{Store: appointments.SQLStore{DB: db}}
+	patientAppointments := identity.RequireSession(store, identity.RequireRoles("patient")(appointmentHandler))
+	clinicianAppointments := identity.RequireSession(store, identity.RequireRoles("clinician", "provider_admin")(appointmentHandler))
+	mux.Handle("/v1/patient/providers", patientAppointments)
+	mux.Handle("/v1/patient/providers/", patientAppointments)
+	mux.Handle("/v1/patient/bookings", patientAppointments)
+	mux.Handle("/v1/patient/bookings/", patientAppointments)
+	mux.Handle("/v1/clinician/profile", clinicianAppointments)
+	mux.Handle("/v1/clinician/availability", clinicianAppointments)
+	mux.Handle("/v1/clinician/availability/", clinicianAppointments)
+	mux.Handle("/v1/clinician/bookings", clinicianAppointments)
+	mux.Handle("/v1/clinician/bookings/", clinicianAppointments)
 	careHandler := identity.RequireSession(store, identity.RequireRoles("patient")(care.Handler{Store: care.SQLStore{DB: db}}))
 	mux.Handle("/v1/patient/appointments", careHandler)
 	mux.Handle("/v1/patient/medications", careHandler)
@@ -97,6 +124,8 @@ func newRouter(db *sql.DB, otpSecret, devOTPCode string) http.Handler {
 	mux.Handle("/v1/patient/medications/", careHandler)
 	mux.Handle("/v1/patient/measurements/", careHandler)
 	mux.Handle("/v1/patient/reminders/", careHandler)
+	mux.Handle("/v1/patient/goals", careHandler)
+	mux.Handle("/v1/patient/goals/", careHandler)
 	mux.Handle("/v1/me", identity.RequireSession(store, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, _ := identity.UserFromContext(r.Context())
 		w.Header().Set("Content-Type", "application/json")

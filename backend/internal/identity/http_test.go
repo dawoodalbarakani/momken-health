@@ -57,6 +57,15 @@ func TestRequestOTPFailsClosedWithoutSMSProvider(t *testing.T) {
 		t.Fatalf("status=%d", w.Code)
 	}
 }
+func TestRequestOTPReturnsBadGatewayWhenWhatsAppDeliveryFails(t *testing.T) {
+	f := &fakeAuth{requestErr: ErrDeliveryFailed}
+	r := httptest.NewRequest(http.MethodPost, "/v1/auth/otp/request", strings.NewReader(`{"phone":"+967771234567"}`))
+	w := httptest.NewRecorder()
+	HTTPHandler{f}.ServeHTTP(w, r)
+	if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), `"error":"otp_delivery_failed"`) {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+}
 func TestVerifyOTPReturnsBearerSession(t *testing.T) {
 	exp := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	f := &fakeAuth{verifyResult: VerifyResult{AccessToken: "opaque-token", ExpiresAt: exp, UserID: "user-1"}}

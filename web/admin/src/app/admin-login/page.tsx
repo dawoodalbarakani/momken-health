@@ -25,7 +25,7 @@ const copy = {
     change: "تغيير رقم الهاتف",
     secure: "محمي بواسطة هوية ممكن هيلث ونظام الصلاحيات.",
     demo: "دخول وكيل الذكاء الاصطناعي التجريبي",
-    demoDesc: "جلسة تجريبية للقراءة فقط، متاحة في بيئة التطوير.",
+    demoDesc: "جلسة تجريبية لوكيل الذكاء الاصطناعي، متاحة في بيئة التطوير.",
     sending: "جارٍ الإرسال…",
     checking: "جارٍ التحقق…",
     agent: "جارٍ فتح جلسة الوكيل…",
@@ -43,7 +43,7 @@ const copy = {
     change: "Change phone number",
     secure: "Protected by Momken Health identity and role-based access control.",
     demo: "Demo AI agent login",
-    demoDesc: "Development-only, read-only demo session.",
+    demoDesc: "Development-only demo session for the AI agent.",
     sending: "Sending…",
     checking: "Verifying…",
     agent: "Opening demo agent session…",
@@ -148,6 +148,7 @@ export default function AdminLoginPage() {
               type="button"
               variant="outline"
               size="sm"
+              className="min-h-11"
               onClick={() => changeLocale(locale === "ar" ? "en" : "ar")}
             >
               <Languages className="me-2 size-4" />
@@ -168,6 +169,7 @@ export default function AdminLoginPage() {
             <Label htmlFor="phone">{t.phone}</Label>
             <Input
               id="phone"
+              className="min-h-11"
               inputMode="tel"
               autoComplete="tel"
               value={phone}
@@ -181,6 +183,7 @@ export default function AdminLoginPage() {
               <Label htmlFor="code">{t.code}</Label>
               <Input
                 id="code"
+                className="min-h-11"
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 value={code}
@@ -196,17 +199,17 @@ export default function AdminLoginPage() {
             </p>
           )}
           {!requested ? (
-            <Button className="w-full" onClick={requestCode} disabled={busy || phone.trim().length < 8}>
+            <Button className="min-h-11 w-full" onClick={requestCode} disabled={busy || phone.trim().length < 8}>
               {busy ? t.sending : t.send}
               <ArrowRight className="ms-2 size-4" />
             </Button>
           ) : (
             <div className="space-y-2">
-              <Button className="w-full" onClick={verify} disabled={busy || code.trim().length < 4}>
+              <Button className="min-h-11 w-full" onClick={verify} disabled={busy || code.trim().length < 4}>
                 {busy ? t.checking : t.verify}
               </Button>
               <Button
-                className="w-full"
+                className="min-h-11 w-full"
                 variant="ghost"
                 onClick={() => {
                   setRequested(false);
@@ -217,20 +220,24 @@ export default function AdminLoginPage() {
               </Button>
             </div>
           )}
-          <div className="relative py-1">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t" />
-            </div>
-            <div className="relative flex justify-center">
-              <span className="bg-card text-muted-foreground px-2 text-xs">—</span>
-            </div>
-          </div>
-          <Button className="w-full" variant="outline" onClick={demoAgentLogin} disabled={busy}>
-            <Bot className="me-2 size-4" />
-            {busy ? t.agent : t.demo}
-          </Button>
+          {process.env.NEXT_PUBLIC_MOMKEN_ENV === "development" && (
+            <>
+              <div className="relative py-1">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t" />
+                </div>
+                <div className="relative flex justify-center">
+                  <span className="bg-card text-muted-foreground px-2 text-xs">—</span>
+                </div>
+              </div>
+              <Button className="min-h-11 w-full" variant="outline" onClick={demoAgentLogin} disabled={busy}>
+                <Bot className="me-2 size-4" />
+                {busy ? t.agent : t.demo}
+              </Button>
+              <p className="text-muted-foreground text-center text-xs">{t.demoDesc}</p>
+            </>
+          )}
           <p className="text-muted-foreground text-center text-xs">{t.secure}</p>
-          <p className="text-muted-foreground text-center text-xs">{t.demoDesc}</p>
         </CardContent>
       </Card>
     </main>

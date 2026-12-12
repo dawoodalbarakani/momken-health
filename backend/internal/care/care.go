@@ -23,7 +23,12 @@ type Item struct {
 	StartsAt       *time.Time `json:"starts_at,omitempty"`
 	DueAt          *time.Time `json:"due_at,omitempty"`
 	VisitType      string     `json:"visit_type,omitempty"`
-	MedicationName string     `json:"medication_name,omitempty"`
+	ProviderName  string     `json:"provider_name,omitempty"`
+	ProviderSpecialty string `json:"provider_specialty,omitempty"`
+	FacilityName  string     `json:"facility_name,omitempty"`
+	Location      string     `json:"location,omitempty"`
+	VisitMode     string     `json:"visit_mode,omitempty"`
+	MedicationName string    `json:"medication_name,omitempty"`
 	Dose           string     `json:"dose,omitempty"`
 	Frequency      string     `json:"frequency,omitempty"`
 	Metric         string     `json:"metric,omitempty"`
@@ -31,7 +36,23 @@ type Item struct {
 	Unit           string     `json:"unit,omitempty"`
 	Source         string     `json:"source,omitempty"`
 	Notes          string     `json:"notes,omitempty"`
+	GoalType       string     `json:"goal_type,omitempty"`
+	TargetValue    float64    `json:"target_value,omitempty"`
+	CurrentValue   float64    `json:"current_value,omitempty"`
 	Enabled        *bool      `json:"enabled,omitempty"`
+}
+type ProgressEntry struct {
+	ID         string    `json:"id,omitempty"`
+	GoalID     string    `json:"goal_id,omitempty"`
+	Value      float64   `json:"value"`
+	Unit       string    `json:"unit"`
+	Source     string    `json:"source"`
+	Note       string    `json:"note,omitempty"`
+	RecordedAt time.Time `json:"recorded_at"`
+}
+type ProgressStore interface {
+	ListProgress(context.Context, string, string) ([]ProgressEntry, error)
+	CreateProgress(context.Context, string, string, ProgressEntry) (ProgressEntry, error)
 }
 type Store interface {
 	List(context.Context, string, string) ([]Item, error)
@@ -60,6 +81,11 @@ func (s SQLStore) List(ctx context.Context, uid, kind string) ([]Item, error) {
 			return nil, err
 		}
 		v.VisitType = extra.VisitType
+		v.ProviderName = extra.ProviderName
+		v.ProviderSpecialty = extra.ProviderSpecialty
+		v.FacilityName = extra.FacilityName
+		v.Location = extra.Location
+		v.VisitMode = extra.VisitMode
 		v.MedicationName = extra.MedicationName
 		v.Dose = extra.Dose
 		v.Frequency = extra.Frequency
@@ -68,6 +94,9 @@ func (s SQLStore) List(ctx context.Context, uid, kind string) ([]Item, error) {
 		v.Unit = extra.Unit
 		v.Source = extra.Source
 		v.Notes = extra.Notes
+		v.GoalType = extra.GoalType
+		v.TargetValue = extra.TargetValue
+		v.CurrentValue = extra.CurrentValue
 		v.Enabled = extra.Enabled
 		v.Kind = kind
 		out = append(out, v)
@@ -78,6 +107,28 @@ func (s SQLStore) Create(ctx context.Context, uid, kind string, v Item) (Item, e
 	payload, err := json.Marshal(v)
 	if err != nil {
 		return v, err
+	}
+	if kind == "goals" {
+		tx, err := s.DB.BeginTx(ctx, nil)
+		if err != nil {
+			return v, err
+		}
+		defer tx.Rollback()
+		err = tx.QueryRowContext(ctx, `INSERT INTO momken.patient_care_items(patient_id,kind,title,status,payload) VALUES($1,'goals',$2,COALESCE(NULLIF($3,''),'active'),$4) RETURNING id::text,status,created_at`, uid, v.Title, v.Status, payload).Scan(&v.ID, &v.Status, &v.CreatedAt)
+		if err != nil {
+			return v, err
+		}
+		if v.CurrentValue > 0 {
+			_, err = tx.ExecContext(ctx, `INSERT INTO momken.patient_goal_progress(patient_id,goal_id,value,unit,source,note,recorded_at) VALUES($1,$2::uuid,$3,$4,'manual','',$5)`, uid, v.ID, v.CurrentValue, v.Unit, v.CreatedAt)
+			if err != nil {
+				return v, err
+			}
+		}
+		if err = tx.Commit(); err != nil {
+			return v, err
+		}
+		v.Kind = kind
+		return v, nil
 	}
 	err = s.DB.QueryRowContext(ctx, `INSERT INTO momken.patient_care_items(patient_id,kind,title,status,starts_at,due_at,payload) VALUES($1,$2,$3,COALESCE(NULLIF($4,''),'active'),$5,$6,$7) RETURNING id::text,status,created_at`, uid, kind, v.Title, v.Status, v.StartsAt, v.DueAt, payload).Scan(&v.ID, &v.Status, &v.CreatedAt)
 	v.Kind = kind
@@ -108,6 +159,64 @@ func (s SQLStore) Delete(ctx context.Context, uid, kind, id string) error {
 	return nil
 }
 
+func (s SQLStore) ListProgress(ctx context.Context, uid, goalID string) ([]ProgressEntry, error) {
+	var exists bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM momken.patient_care_items WHERE id::text=$1 AND patient_id=$2 AND kind='goals')`, goalID, uid).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, sql.ErrNoRows
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT p.id::text,p.goal_id::text,p.value::float8,p.unit,p.source,p.note,p.recorded_at FROM momken.patient_goal_progress p WHERE p.patient_id=$1 AND p.goal_id::text=$2 ORDER BY p.recorded_at ASC,p.created_at ASC LIMIT 500`, uid, goalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]ProgressEntry, 0)
+	for rows.Next() {
+		var v ProgressEntry
+		if err := rows.Scan(&v.ID, &v.GoalID, &v.Value, &v.Unit, &v.Source, &v.Note, &v.RecordedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+func (s SQLStore) CreateProgress(ctx context.Context, uid, goalID string, v ProgressEntry) (ProgressEntry, error) {
+	if v.Source == "" {
+		v.Source = "manual"
+	}
+	if v.RecordedAt.IsZero() {
+		v.RecordedAt = time.Now().UTC()
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return v, err
+	}
+	defer tx.Rollback()
+	var target float64
+	var unit string
+	err = tx.QueryRowContext(ctx, `SELECT (payload->>'target_value')::float8,payload->>'unit' FROM momken.patient_care_items WHERE id::text=$1 AND patient_id=$2 AND kind='goals' FOR UPDATE`, goalID, uid).Scan(&target, &unit)
+	if err != nil {
+		return v, err
+	}
+	if err := validateProgress(v, target); err != nil || v.Unit != unit {
+		return v, errors.New("invalid_progress")
+	}
+	err = tx.QueryRowContext(ctx, `INSERT INTO momken.patient_goal_progress(patient_id,goal_id,value,unit,source,note,recorded_at) VALUES($1,$2::uuid,$3,$4,$5,$6,$7) RETURNING id::text,goal_id::text,recorded_at`, uid, goalID, v.Value, v.Unit, v.Source, v.Note, v.RecordedAt).Scan(&v.ID, &v.GoalID, &v.RecordedAt)
+	if err != nil {
+		return v, err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE momken.patient_care_items SET payload=jsonb_set(payload,'{current_value}',to_jsonb($3::numeric),true),updated_at=now() WHERE id::text=$1 AND patient_id=$2 AND kind='goals'`, goalID, uid, v.Value)
+	if err != nil {
+		return v, err
+	}
+	if err = tx.Commit(); err != nil {
+		return v, err
+	}
+	return v, nil
+}
+
 type Handler struct{ Store Store }
 
 func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -120,7 +229,64 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/v1/patient/"), "/"), "/")
 	kind := parts[0]
-	if kind != "appointments" && kind != "medications" && kind != "measurements" && kind != "reminders" {
+	if kind == "goals" && len(parts) == 3 && parts[1] != "" && parts[2] == "progress" {
+		if len(parts[1]) > 64 || strings.ContainsAny(parts[1], "/\\") {
+			respond(w, 404, map[string]string{"error": "not_found"})
+			return
+		}
+		ps, ok := h.Store.(ProgressStore)
+		if !ok {
+			respond(w, 501, map[string]string{"error": "progress_not_supported"})
+			return
+		}
+		switch r.Method {
+		case http.MethodGet:
+			entries, err := ps.ListProgress(r.Context(), user.ID, parts[1])
+			if errors.Is(err, sql.ErrNoRows) {
+				respond(w, 404, map[string]string{"error": "not_found"})
+				return
+			}
+			if err != nil {
+				respond(w, 500, map[string]string{"error": "goal_progress_load_failed"})
+				return
+			}
+			respond(w, 200, entries)
+		case http.MethodPost:
+			entry, ok := decodeProgress(w, r)
+			if !ok {
+				return
+			}
+			if entry.Source == "" {
+				entry.Source = "manual"
+			}
+			if entry.RecordedAt.IsZero() {
+				entry.RecordedAt = time.Now().UTC()
+			}
+			if err := validateProgress(entry, 1000000); err != nil {
+				respond(w, 400, map[string]string{"error": err.Error()})
+				return
+			}
+			saved, err := ps.CreateProgress(r.Context(), user.ID, parts[1], entry)
+			if errors.Is(err, sql.ErrNoRows) {
+				respond(w, 404, map[string]string{"error": "not_found"})
+				return
+			}
+			if err != nil {
+				if err.Error() == "invalid_progress" {
+					respond(w, 400, map[string]string{"error": "invalid_progress"})
+					return
+				}
+				respond(w, 500, map[string]string{"error": "goal_progress_create_failed"})
+				return
+			}
+			respond(w, 201, saved)
+		default:
+			w.Header().Set("Allow", "GET, POST")
+			respond(w, 405, map[string]string{"error": "method_not_allowed"})
+		}
+		return
+	}
+	if kind != "appointments" && kind != "medications" && kind != "measurements" && kind != "reminders" && kind != "goals" {
 		respond(w, 404, map[string]string{"error": "not_found"})
 		return
 	}
@@ -224,14 +390,49 @@ func decodeItem(w http.ResponseWriter, r *http.Request) (Item, bool) {
 	return item, true
 }
 
+func decodeProgress(w http.ResponseWriter, r *http.Request) (ProgressEntry, bool) {
+	var v ProgressEntry
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&v); err != nil {
+		respond(w, 400, map[string]string{"error": "invalid_request"})
+		return v, false
+	}
+	if err := d.Decode(&struct{}{}); err != io.EOF {
+		respond(w, 400, map[string]string{"error": "invalid_request"})
+		return v, false
+	}
+	return v, true
+}
+func validateProgress(v ProgressEntry, target float64) error {
+	if v.Value < 0 || v.Value > target || target <= 0 || v.Unit == "" || len(v.Unit) > 32 || v.Source != "" && v.Source != "manual" || len(v.Note) > 500 {
+		return errors.New("invalid_progress")
+	}
+	if v.RecordedAt.IsZero() {
+		v.RecordedAt = time.Now().UTC()
+	}
+	if v.RecordedAt.After(time.Now().Add(5 * time.Minute)) {
+		return errors.New("invalid_progress")
+	}
+	return nil
+}
 func validate(kind string, v Item) error {
 	if n := len(strings.TrimSpace(v.Title)); n < 1 || n > 200 {
 		return errors.New("invalid_title")
 	}
 	switch kind {
 	case "appointments":
-		if v.StartsAt == nil || !v.StartsAt.After(time.Now().Add(-time.Minute)) {
+		if v.Status != "" && v.Status != "active" && v.Status != "cancelled" {
+			return errors.New("invalid_appointment_status")
+		}
+		if v.StartsAt == nil || (v.Status != "cancelled" && !v.StartsAt.After(time.Now().Add(-time.Minute))) {
 			return errors.New("invalid_starts_at")
+		}
+		if len(v.ProviderName) > 160 || len(v.ProviderSpecialty) > 120 || len(v.FacilityName) > 160 || len(v.Location) > 240 || len(v.Notes) > 1000 {
+			return errors.New("invalid_appointment_details")
+		}
+		if v.VisitMode != "" && v.VisitMode != "in-person" && v.VisitMode != "video" && v.VisitMode != "phone" {
+			return errors.New("invalid_visit_mode")
 		}
 		if v.VisitType != "consultation" && v.VisitType != "follow-up" && v.VisitType != "checkup" {
 			return errors.New("invalid_visit_type")
@@ -257,6 +458,11 @@ func validate(kind string, v Item) error {
 	case "reminders":
 		if v.DueAt == nil || !v.DueAt.After(time.Now()) || len(v.Notes) > 1000 {
 			return errors.New("invalid_reminder")
+		}
+	case "goals":
+		validType := v.GoalType == "activity" || v.GoalType == "hydration" || v.GoalType == "sleep" || v.GoalType == "nutrition" || v.GoalType == "mindfulness" || v.GoalType == "other"
+		if !validType || v.TargetValue <= 0 || v.TargetValue > 1000000 || v.CurrentValue < 0 || v.CurrentValue > v.TargetValue || strings.TrimSpace(v.Unit) == "" || len(v.Unit) > 32 || (v.Frequency != "daily" && v.Frequency != "weekly" && v.Frequency != "monthly") || len(v.Notes) > 1000 {
+			return errors.New("invalid_goal")
 		}
 	}
 	return nil

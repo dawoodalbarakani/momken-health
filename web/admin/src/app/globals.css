@@ -55,76 +55,76 @@
 /* Default theme styles (used when no data-theme-preset is set or when 'default' is selected).
 These serve as the fallback; there is no separate default.css file. */
 :root {
-  --radius: 0.625rem;
+  --radius: 0.875rem;
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.22 0.025 180);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.22 0.025 180);
+  --primary: oklch(0.43 0.1 178);
+  --primary-foreground: oklch(0.99 0.005 180);
+  --secondary: oklch(0.95 0.025 175);
+  --secondary-foreground: oklch(0.32 0.045 180);
+  --muted: oklch(0.965 0.012 180);
+  --muted-foreground: oklch(0.48 0.025 185);
+  --accent: oklch(0.94 0.035 165);
+  --accent-foreground: oklch(0.28 0.045 180);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --border: oklch(0.91 0.018 180);
+  --input: oklch(0.91 0.018 180);
+  --ring: oklch(0.62 0.1 178);
+  --chart-1: oklch(0.58 0.12 178);
+  --chart-2: oklch(0.68 0.1 195);
+  --chart-3: oklch(0.72 0.12 145);
+  --chart-4: oklch(0.76 0.13 75);
+  --chart-5: oklch(0.62 0.13 235);
+  --sidebar: oklch(0.985 0.008 175);
+  --sidebar-foreground: oklch(0.22 0.025 180);
+  --sidebar-primary: oklch(0.43 0.1 178);
+  --sidebar-primary-foreground: oklch(0.99 0.005 180);
+  --sidebar-accent: oklch(0.95 0.025 175);
+  --sidebar-accent-foreground: oklch(0.32 0.045 180);
+  --sidebar-border: oklch(0.91 0.018 180);
+  --sidebar-ring: oklch(0.62 0.1 178);
 
   /* fonts */
   --font-sans: var(--font-geist);
   --font-mono: var(--font-geist-mono);
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: oklch(0.985 0.008 175);
+  --foreground: oklch(0.22 0.025 180);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: oklch(0.17 0.02 180);
+  --foreground: oklch(0.96 0.01 180);
+  --card: oklch(0.215 0.025 180);
+  --card-foreground: oklch(0.96 0.01 180);
+  --popover: oklch(0.215 0.025 180);
+  --popover-foreground: oklch(0.96 0.01 180);
+  --primary: oklch(0.72 0.11 175);
+  --primary-foreground: oklch(0.18 0.03 180);
+  --secondary: oklch(0.28 0.03 180);
+  --secondary-foreground: oklch(0.94 0.015 180);
+  --muted: oklch(0.26 0.025 180);
+  --muted-foreground: oklch(0.72 0.025 180);
+  --accent: oklch(0.3 0.045 175);
+  --accent-foreground: oklch(0.95 0.01 180);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --border: oklch(1 0.015 180 / 11%);
+  --input: oklch(1 0.015 180 / 15%);
+  --ring: oklch(0.72 0.11 175);
+  --chart-1: oklch(0.72 0.11 175);
+  --chart-2: oklch(0.68 0.1 195);
+  --chart-3: oklch(0.78 0.12 145);
+  --chart-4: oklch(0.72 0.13 75);
+  --chart-5: oklch(0.68 0.13 235);
+  --sidebar: oklch(0.19 0.02 180);
+  --sidebar-foreground: oklch(0.96 0.01 180);
+  --sidebar-primary: oklch(0.72 0.11 175);
+  --sidebar-primary-foreground: oklch(0.18 0.03 180);
+  --sidebar-accent: oklch(0.28 0.03 180);
+  --sidebar-accent-foreground: oklch(0.94 0.015 180);
+  --sidebar-border: oklch(1 0.015 180 / 11%);
+  --sidebar-ring: oklch(0.72 0.11 175);
 }
 
 @layer base {
@@ -135,6 +135,13 @@ These serve as the fallback; there is no separate default.css file. */
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-ibm-plex-arabic), var(--font-sans), system-ui, sans-serif;
+    font-feature-settings: "ss01" on;
+    text-rendering: optimizeLegibility;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
   html {
     @apply font-sans;
@@ -301,5 +308,84 @@ html:has([data-landing-page]) {
   [data-print-root] [data-print-paper] * {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+}
+
+/* Momken Health admin application chrome */
+.mh-admin-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  min-height: 3.5rem;
+  border-color: var(--border);
+  background: color-mix(in oklch, var(--background) 86%, transparent);
+  padding-top: env(safe-area-inset-top);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+}
+
+.mh-admin-content {
+  min-width: 0;
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+
+.mh-admin-content [data-slot="card"] {
+  border-color: color-mix(in oklch, var(--border) 88%, var(--primary) 12%);
+  box-shadow:
+    0 1px 2px oklch(0.2 0.03 180 / 4%),
+    0 8px 24px -20px oklch(0.2 0.03 180 / 18%);
+}
+
+.mh-admin-content :is(input, select, textarea) {
+  min-height: 2.75rem;
+}
+
+@media (max-width: 767px) {
+  .mh-admin-header [data-slot="button"] {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .mh-admin-content [data-slot="card"] {
+    border-radius: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.mh-admin-shell [data-slot="sidebar-menu-button"] {
+  min-height: 2.75rem;
+  border-radius: 0.75rem;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.mh-admin-shell [data-slot="sidebar-menu-button"][data-active="true"] {
+  background: color-mix(in oklch, var(--sidebar-primary) 12%, var(--sidebar));
+  color: var(--sidebar-primary);
+  font-weight: 600;
+}
+
+.mh-admin-shell [data-mobile="true"][data-slot="sidebar"] {
+  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+}
+
+.mh-admin-shell [data-slot="sidebar-group-label"] {
+  letter-spacing: 0.02em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mh-admin-shell [data-slot="sidebar-menu-button"] {
+    transition: none;
   }
 }

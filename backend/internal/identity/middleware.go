@@ -136,3 +136,35 @@ func RequireAdminOrDemoReadOnly(next http.Handler) http.Handler {
 		writeJSON(w, 403, map[string]string{"error": "forbidden"})
 	})
 }
+
+// RequireAdminOrDemoDevelopment allows demo_agent read-only admin API access in development.
+func RequireAdminOrDemoDevelopment(development bool) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			user, ok := UserFromContext(r.Context())
+			if !ok {
+				writeJSON(w, 401, map[string]string{"error": "unauthorized"})
+				return
+			}
+			if containsIdentityRole(user.Roles, "platform_admin") {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if containsIdentityRole(user.Roles, "demo_agent") && r.Method == http.MethodGet {
+				if development || r.URL.Path == "/v1/admin/overview" {
+					next.ServeHTTP(w, r)
+					return
+				}
+			}
+			writeJSON(w, 403, map[string]string{"error": "forbidden"})
+		})
+	}
+}
+func containsIdentityRole(roles []string, target string) bool {
+	for _, role := range roles {
+		if role == target {
+			return true
+		}
+	}
+	return false
+}

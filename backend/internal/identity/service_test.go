@@ -87,3 +87,31 @@ func TestDemoAgentSessionDisabledWithoutDevelopmentOTP(t *testing.T) {
 		t.Fatalf("error=%v", err)
 	}
 }
+
+type captureOTPDelivery struct {
+	phone string
+	code  string
+}
+
+func (d *captureOTPDelivery) SendOTP(_ context.Context, phone, code string) error {
+	d.phone, d.code = phone, code
+	return nil
+}
+
+func TestDevelopmentOTPUsesWhatsAppWhenProviderIsConfigured(t *testing.T) {
+	store := &memoryChallenges{}
+	delivery := &captureOTPDelivery{}
+	svc := Service{Store: store, SMS: delivery, HMACSecret: "test-secret", DevOTPCode: "246810"}
+	if err := svc.RequestOTP(context.Background(), "+967771234567"); err != nil {
+		t.Fatalf("RequestOTP() error = %v", err)
+	}
+	if delivery.phone != "+967771234567" || delivery.code == "" {
+		t.Fatalf("WhatsApp delivery not called with recipient and generated code: %#v", delivery)
+	}
+	if delivery.code == "246810" {
+		t.Fatal("fixed development code must not replace real WhatsApp OTP when provider is configured")
+	}
+	if store.hash != HashOTP("test-secret", delivery.phone, delivery.code) {
+		t.Fatal("stored challenge does not match the code sent through WhatsApp")
+	}
+}

@@ -65,3 +65,16 @@ func TestLoadAcceptsDevelopmentOTPOnlyInDevelopment(t *testing.T) {
 		t.Fatalf("DevOTPCode=%q", cfg.DevOTPCode)
 	}
 }
+func TestLoadReadsMomkenWhatsAppAPIKey(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://momken:secret@localhost:5432/momken_health?sslmode=disable")
+	t.Setenv("OTP_HMAC_SECRET", "0123456789abcdef0123456789abcdef")
+	t.Setenv("DEV_OTP_CODE", "")
+	t.Setenv("wa_momken_api_key", "configured-key")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.WhatsAppAPIKey != "configured-key" {
+		t.Fatal("WhatsApp API key was not loaded")
+	}
+}

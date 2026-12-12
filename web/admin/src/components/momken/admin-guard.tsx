@@ -22,18 +22,21 @@ export function AdminGuard({ children }: Readonly<{ children: React.ReactNode }>
         if (!isAdmin && !isDemo) {
           clearAdminToken();
           sessionStorage.removeItem("momken_demo_agent");
+          window.dispatchEvent(new Event("momken-admin-role-change"));
           router.replace("/admin-login?reason=forbidden");
           return;
         }
         if (isDemo && !isAdmin) {
           sessionStorage.setItem("momken_demo_agent", "1");
+          window.dispatchEvent(new Event("momken-admin-role-change"));
           setDemo(true);
-          if (pathname !== "/dashboard/overview") {
+          if (process.env.NEXT_PUBLIC_MOMKEN_ENV !== "development" && pathname !== "/dashboard/overview") {
             router.replace("/dashboard/overview");
             return;
           }
         } else {
           sessionStorage.removeItem("momken_demo_agent");
+          window.dispatchEvent(new Event("momken-admin-role-change"));
           setDemo(false);
         }
         if (alive) setReady(true);
@@ -41,6 +44,7 @@ export function AdminGuard({ children }: Readonly<{ children: React.ReactNode }>
       .catch(() => {
         clearAdminToken();
         sessionStorage.removeItem("momken_demo_agent");
+        window.dispatchEvent(new Event("momken-admin-role-change"));
         router.replace("/admin-login?reason=session");
       });
     return () => {
@@ -57,7 +61,7 @@ export function AdminGuard({ children }: Readonly<{ children: React.ReactNode }>
     <>
       {demo && (
         <div className="mx-4 mt-4 rounded-lg border border-blue-500/30 bg-blue-500/5 px-4 py-3 text-sm" role="status">
-          وضع وكيل الذكاء الاصطناعي التجريبي — صلاحية قراءة فقط
+          جلسة تجريبية للقراءة فقط — الخادم يمنع جميع عمليات الإضافة والتعديل والحذف.
         </div>
       )}
       {children}

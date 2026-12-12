@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/momken/api";
+import { useDemoAgent } from "@/lib/momken/use-demo-agent";
 import { useMomkenLocale } from "@/lib/momken/use-locale";
 
 type Source = {
@@ -28,6 +29,7 @@ type Source = {
 };
 export default function DrugSourcesPage() {
   const { isArabic } = useMomkenLocale();
+  const demoAgent = useDemoAgent();
   const tx = (en: string, ar: string) => (isArabic ? ar : en);
   const [items, setItems] = useState<Source[]>([]);
   const [selected, setSelected] = useState<Source | null>(null);
@@ -135,21 +137,23 @@ export default function DrugSourcesPage() {
                   </a>
                 )}
               </div>
-              <div className="flex shrink-0 gap-2">
-                {!s.active && (
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      setSelected(s);
-                      setEvidence(s.verification_evidence_url || "");
-                      setNotes(s.verification_notes || "");
-                    }}
-                  >
-                    <ShieldCheck className="me-2 size-4" />
-                    {tx("Verify & activate", "تحقق وفعّل")}
-                  </Button>
-                )}
-              </div>
+              {!demoAgent && (
+                <div className="flex shrink-0 gap-2">
+                  {!s.active && (
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setSelected(s);
+                        setEvidence(s.verification_evidence_url || "");
+                        setNotes(s.verification_notes || "");
+                      }}
+                    >
+                      <ShieldCheck className="me-2 size-4" />
+                      {tx("Verify & activate", "تحقق وفعّل")}
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           ))}
           {!items.length && (
@@ -159,7 +163,7 @@ export default function DrugSourcesPage() {
           )}
         </CardContent>
       </Card>
-      {selected && (
+      {!demoAgent && selected && (
         <Card className="border-primary/40">
           <CardHeader>
             <CardTitle>

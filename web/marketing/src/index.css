@@ -1,0 +1,3 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;450;500;550;600;650;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+:root{font-family:'IBM Plex Sans Arabic','Manrope',sans-serif;color:#173b38;background:#fbfcfa;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;--ink:#173b38;--muted:#6f8580;--teal:#087e80;--teal-dark:#06686a;--mint:#eaf4ef;--line:#e3ebe6;--paper:#fbfcfa}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-width:320px}button,a{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}::selection{color:#fff;background:#087e80}

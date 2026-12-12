@@ -20,14 +20,12 @@ A trusted personal health companion and healthcare interoperability platform, be
 - Use Apple Health as inspiration for information clarity and calm presentation; do not copy its proprietary UI or assets.
 - Charts must label units, time ranges and data provenance; avoid misleading scales.
 
-## Navigation model (initial)
-- Home
-- Health
-- Activity
-- Medications
-- Profile
+## Navigation model (current Android 0.3.0)
+- Compact-width bottom navigation: Home, Health Records and Services, with icon-only presentation and localized TalkBack labels.
+- App Switcher: a fourth bottom-navigation action that opens a Material 3 modal sheet for secondary destinations (Health Profile, Planner, Activity, Drug Catalog, Medication Management and Settings).
+- Expanded-width navigation must adapt to a rail or drawer rather than stretching the compact bottom bar.
 
-Navigation labels and information architecture may be refined after task-level UX validation, without changing approved product scope.
+The App Switcher uses a two-column grid of full-width, descriptive destination cards. Each card exposes its title and supporting description in Arabic and English; iconography is decorative to assistive technology. Entry motion is a brief, bounded stagger and must not delay interaction.
 
 ## Domain separation
 - Medical: conditions, allergies, medications, vitals, labs, procedures, vaccinations, clinical documents and appointments.
@@ -192,3 +190,37 @@ All patient-scoped operations derive the owner from the authenticated session. T
 - The backend PostgreSQL database is the authoritative store for authenticated patient-care records. The Android app currently uses encrypted Android Keystore-backed storage for the session token and local preferences for settings.
 - Room is an intended local database direction, but Room is not currently wired into the Android app dependencies or repositories. Do not claim offline clinical-record caching or encrypted Room storage is implemented until it is added, tested and documented.
 - Offline-first record caching, conflict resolution, sync outbox/inbox and recovery behavior remain explicit engineering work; network-backed screens must present offline/error states honestly.
+
+
+## Service illustrations and medication experience — 2026-12-02
+
+- The service-information modal includes a service-specific vector illustration, title and localized description. Illustrations use restrained service accents on neutral surfaces and do not replace real clinical data.
+- Medication creation uses one name field with an inline barcode scanner action. Development catalog autocomplete starts after three characters; unmatched names remain valid manual entries. The catalog lookup remains debug-only and must not be treated as a production dependency.
+- Medication records can include a device-local photo selected through Android Photo Picker. The photo is encrypted with AES-GCM under a device-bound Android Keystore key, stored in noBackupFilesDir, and decrypted only for the medication card. It is not uploaded to the care API or copied into reminder notifications.
+- Medication reminders use a local WorkManager daily schedule at the next selected local time, subject to Android notification permission and user notification settings. Reminders are prompts only and do not modify prescriptions.
+- Medication cards display dose, frequency, next reminder and a local daily taken/not-yet-marked state. Adherence markers are device-local and are not represented as clinician-verified data.
+- The care-provider directory uses synthetic, explicitly labeled demo profiles until a provider API and booking workflow are approved.
+
+
+## Local-first product contract — 2026-12-05
+
+This section supersedes earlier Android product notes that described PostgreSQL as the default source of truth for a patient's personal health record.
+
+- First launch opens local profile creation. A phone number, OTP, Momken account or internet connection is not required to create or use the personal health record.
+- The Android device is the default owner and source of truth for personal profile fields, medical-record metadata, measurements, medications, appointments/drafts, reminders, activity summaries and journal entries.
+- Health data is stored in app-private, non-cloud-backed storage and encrypted with AES-GCM using a non-exportable Android Keystore key. Portable backups use a separate user-chosen passphrase and PBKDF2-HMAC-SHA256-derived AES-256-GCM key; the passphrase is not stored by the app.
+- Saving or editing a health record never makes a network request. Account linking is optional and does not grant permission to upload health data.
+- Cloud sync is off by default. Any future sync operation must require current, versioned, revocable consent with explicit data scopes, purpose and recipient. A login session or Android Health Connect permission is not consent to Momken cloud sync.
+- Revoking consent prevents future uploads. It must not delete the local vault. Remote-copy deletion is a separate, clearly described action.
+- Cloud provider search, appointment booking and other remote services may require an optional account and connectivity, but they must not silently upload the user's local health history.
+- No health record is silently merged or overwritten. Sync conflicts require a reviewable resolution, retaining provenance and timestamps.
+- Local clinical workflows must remain usable in airplane mode. UI must distinguish a local draft from a confirmed remote appointment or clinician-verified record.
+
+### Implementation status
+
+- Implemented: encrypted Android Keystore-backed atomic health vault; local-first first-run profile and local profile save; local medical-record create/update/delete; local care items, medications, appointments/drafts, reminders, measurements, goal progress and journal; local activity timeline; encrypted document and medication-photo import with AES-GCM in noBackupFilesDir; local attachment metadata and delete; optional account linking without automatic profile/record fetch or upload; explicit provider lookup/booking actions; versioned scope-based consent policy; Health Connect background upload gated by both current local consent and the separate remote consent; portable encrypted backup envelope (versioned format, PBKDF2-HMAC-SHA256 with 210,000 iterations, AES-256-GCM, random salt/nonce, authenticated metadata, per-attachment SHA-256); Settings UI for SAF export/import, passphrase entry and explicit replace confirmation; restore validates the complete snapshot and all attachment bytes before staging local encrypted files; a durable AtomicFile journal records the staged/rollback directory names and target snapshot SHA-256, and startup recovery reconciles the directory swap against the committed vault snapshot hash, preserving journal and recovery files when the state is ambiguous.
+- Backend source implemented (not yet rolled into the running DEV API binary): authenticated patient-only encrypted snapshot routes; per-scope server consent grant/revoke with purpose and policy version; ciphertext-only payload storage; SHA-256 validation; per-scope revision checks and 409 conflicts; idempotency-key replay protection; explicit remote snapshot deletion separate from consent revocation; PostgreSQL migration 000018 applied and verified on the DEV database. The server treats the authenticated account as the recipient and does not accept a client-selected recipient ID. The encrypted payload remains opaque to the API.
+- Automated verification on 2026-12-05: Android testDebugUnitTest passed after restore-recovery integration (150 tests, 35 suites, 0 failures/errors/skips); encrypted-backup coverage includes snapshot and attachment round-trip, wrong passphrase, tampering, unsupported version, empty passphrase, attachment metadata mismatch and corrupted attachment digest; restore-recovery policy tests cover committed-new, rollback-old, pre-swap preservation, and unreadable-vault fail-closed cases; backend go test ./... -count=1 passed across all packages; the same suite also passed with DATABASE_URL explicitly constrained to the Momken Health DEV PostgreSQL container, including the encrypted-sync SQL lifecycle integration test; git diff --check passed. These results do not prove physical-device or network-isolation behavior.
+- Still open acceptance gates: recovery UX for a lost backup passphrase (the app cannot recover it); physical process-kill testing of every restore crash window; Android manual-sync client workflow (scope-specific encrypted payload generation, local encrypted outbox, consent/purpose UI, recipient display, preview, retry, remote restore and conflict-resolution UX); deployment of the new backend API binary to DEV and HTTP end-to-end verification; end-to-end network inspection proving no health requests on local profile/record edits; Android device instrumentation and airplane-mode tests; document preview/export; accessibility and full bilingual UI verification.
+- No APK was built or installed. No production deployment, commit or push was performed.
+- Do not mark the product Local-First complete until all items above have tests and the Android UI is verified on a physical device.

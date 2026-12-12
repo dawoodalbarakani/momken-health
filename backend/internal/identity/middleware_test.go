@@ -59,3 +59,68 @@ func TestDemoAgentCanOnlyReadOverview(t *testing.T) {
 		t.Fatalf("mutation status=%d", w.Code)
 	}
 }
+
+func TestDemoAgentIsReadOnlyInDevelopmentAndProduction(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
+	demo := context.WithValue(context.Background(), contextKey{}, AuthenticatedUser{ID: "agent", Roles: []string{"demo_agent"}})
+	admin := context.WithValue(context.Background(), contextKey{}, AuthenticatedUser{ID: "admin", Roles: []string{"platform_admin"}})
+
+	for _, tc := range []struct {
+		name        string
+		development bool
+		method      string
+		path        string
+		ctx         context.Context
+		want        int
+	}{
+		{"demo can read users in development", true, http.MethodGet, "/v1/admin/users", demo, http.StatusNoContent},
+		{"demo can read audit in development", true, http.MethodGet, "/v1/admin/audit", demo, http.StatusNoContent},
+		{"demo cannot create users in development", true, http.MethodPost, "/v1/admin/users", demo, http.StatusForbidden},
+		{"demo cannot update patients in development", true, http.MethodPatch, "/v1/admin/patients/123", demo, http.StatusForbidden},
+		{"demo cannot delete in development", true, http.MethodDelete, "/v1/admin/users/123", demo, http.StatusForbidden},
+		{"demo can read overview in production", false, http.MethodGet, "/v1/admin/overview", demo, http.StatusNoContent},
+		{"demo cannot read users in production", false, http.MethodGet, "/v1/admin/users", demo, http.StatusForbidden},
+		{"demo cannot mutate in production", false, http.MethodPost, "/v1/admin/users", demo, http.StatusForbidden},
+		{"platform admin can mutate in production", false, http.MethodPost, "/v1/admin/users", admin, http.StatusNoContent},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, nil).WithContext(tc.ctx)
+			w := httptest.NewRecorder()
+			RequireAdminOrDemoDevelopment(tc.development)(next).ServeHTTP(w, req)
+			if w.Code != tc.want {
+				t.Fatalf("status=%d want=%d", w.Code, tc.want)
+			}
+		})
+	}
+}
+
+func TestRequireAdminOrDemoDevelopmentScopesDemoAgent(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	demo := context.WithValue(context.Background(), contextKey{}, AuthenticatedUser{ID: "agent", Roles: []string{"demo_agent"}})
+	admin := context.WithValue(context.Background(), contextKey{}, AuthenticatedUser{ID: "admin", Roles: []string{"platform_admin"}})
+
+	for _, tc := range []struct {
+		name        string
+		development bool
+		method      string
+		path        string
+		ctx         context.Context
+		want        int
+	}{
+		{"demo write denied in dev", true, http.MethodPost, "/v1/admin/users", demo, http.StatusForbidden},
+		{"demo overview only in production", false, http.MethodGet, "/v1/admin/overview", demo, http.StatusNoContent},
+		{"demo mutation denied in production", false, http.MethodPost, "/v1/admin/users", demo, http.StatusForbidden},
+		{"demo listing denied in production", false, http.MethodGet, "/v1/admin/users", demo, http.StatusForbidden},
+		{"platform admin allowed in production", false, http.MethodPost, "/v1/admin/users", admin, http.StatusNoContent},
+		{"anonymous denied", true, http.MethodGet, "/v1/admin/users", context.Background(), http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, nil).WithContext(tc.ctx)
+			w := httptest.NewRecorder()
+			RequireAdminOrDemoDevelopment(tc.development)(next).ServeHTTP(w, req)
+			if w.Code != tc.want {
+				t.Fatalf("status=%d want=%d", w.Code, tc.want)
+			}
+		})
+	}
+}

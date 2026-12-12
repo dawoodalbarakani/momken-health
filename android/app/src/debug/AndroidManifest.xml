@@ -1,3 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:usesCleartextTraffic="true" android:networkSecurityConfig="@xml/network_security_config" />
+    <application android:usesCleartextTraffic="true">
+        <!-- Keep MainActivity as the real app launcher in debug builds. -->
+        <activity
+            android:name=".HealthAppSwitcherPreviewActivity"
+            android:exported="false"
+            android:label="My Health · Switcher QA" />
+    </application>
 </manifest>

@@ -44,6 +44,17 @@ class AuthRepository(private val sessions: SessionStore, private val client: OkH
         result!!.also(sessions::save)
     }
 
+    suspend fun getIdentityRoles(token: String): List<String> = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(BuildConfig.API_BASE_URL.trimEnd('/') + "/v1/me")
+            .header("Authorization", "Bearer $token").get().build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body.string().orEmpty()
+            if (response.code != 200) throw ApiException(response.code, errorCode(raw))
+            val roles = JSONObject(raw).optJSONArray("roles") ?: org.json.JSONArray()
+            (0 until roles.length()).map { roles.optString(it) }
+        }
+    }
+
     suspend fun getPatientProfile(token: String): PatientProfile = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(BuildConfig.API_BASE_URL.trimEnd('/') + "/v1/patient/profile")
             .header("Authorization", "Bearer $token").get().build()
@@ -123,6 +134,7 @@ class ApiException(val status: Int, val apiCode: String) : IOException(
         "invalid_or_expired_code" -> "رمز التحقق غير صحيح أو انتهت صلاحيته"
         "too_many_attempts", "too_many_requests" -> "محاولات كثيرة. حاول لاحقًا"
         "otp_delivery_unavailable" -> "خدمة الرسائل غير مفعّلة حاليًا"
+        "otp_delivery_failed" -> "تعذّر إرسال رمز التحقق عبر WhatsApp. حاول لاحقًا."
         else -> "تعذّر الاتصال بالخادم ($status)"
     }
 )

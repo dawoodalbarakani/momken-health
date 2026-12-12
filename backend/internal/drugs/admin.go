@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"github.com/dawoodalbarakani/momken-health/backend/internal/identity"
 	"io"
-	"log/slog"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -17,6 +17,26 @@ import (
 )
 
 type AdminHandler struct{ DB *sql.DB }
+
+// Demo users may inspect only explicitly seeded synthetic accounts in the DEV database.
+const demoSyntheticPhonesSQL = "('+967700000001', '+967700009876')"
+
+func isDemoAgentRequest(r *http.Request) bool {
+	user, ok := identity.UserFromContext(r.Context())
+	if !ok {
+		return false
+	}
+	demo, admin := false, false
+	for _, role := range user.Roles {
+		if role == "demo_agent" {
+			demo = true
+		}
+		if role == "platform_admin" {
+			admin = true
+		}
+	}
+	return demo && !admin
+}
 
 type sourceApproval struct {
 	EvidenceURL string `json:"evidence_url"`
@@ -117,40 +137,68 @@ func (h AdminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	switch {
+	case r.Method == http.MethodPost && r.URL.Path == "/v1/admin/users":
+		h.createAdminUser(w, r)
+	case r.Method == http.MethodPatch && strings.HasPrefix(r.URL.Path, "/v1/admin/patients/"):
+		id := strings.TrimPrefix(r.URL.Path, "/v1/admin/patients/")
+		h.updateAdminPatient(w, r, id)
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/admin/users":
-		rows, err := h.DB.QueryContext(r.Context(), `SELECT u.id::text,u.phone_e164,u.status,u.created_at,COALESCE(p.full_name,''),COALESCE(json_agg(ur.role) FILTER (WHERE ur.role IS NOT NULL),'[]'::json)::text FROM momken.users u LEFT JOIN momken.patient_profiles p ON p.user_id=u.id LEFT JOIN momken.user_roles ur ON ur.user_id=u.id GROUP BY u.id,p.full_name ORDER BY u.created_at DESC LIMIT 500`)
+		page, pageSize, query, err := parseAdminListQuery(r.URL.Query())
 		if err != nil {
-			slog.Error("admin users query failed", "error", err)
+			http.Error(w, `{"error":"invalid_users_query"}`, 400)
+			return
+		}
+		pattern := "%" + query + "%"
+		demoOnly := isDemoAgentRequest(r)
+		var total int64
+		usersCountSQL := `SELECT count(*) FROM momken.users u LEFT JOIN momken.patient_profiles p ON p.user_id=u.id WHERE u.status <> 'deleted' AND (NOT $3::boolean OR u.phone_e164 IN ` + demoSyntheticPhonesSQL + `) AND ($1='' OR u.phone_e164 ILIKE $2 OR p.full_name ILIKE $2 OR EXISTS(SELECT 1 FROM momken.user_roles x WHERE x.user_id=u.id AND x.role ILIKE $2))`
+		if err := h.DB.QueryRowContext(r.Context(), usersCountSQL, query, pattern, demoOnly).Scan(&total); err != nil {
+			http.Error(w, `{"error":"admin_users_failed"}`, 500)
+			return
+		}
+		usersListSQL := `SELECT u.id::text,u.phone_e164,u.status,u.created_at,COALESCE(p.full_name,''),COALESCE(json_agg(ur.role) FILTER (WHERE ur.role IS NOT NULL),'[]'::json)::text FROM momken.users u LEFT JOIN momken.patient_profiles p ON p.user_id=u.id LEFT JOIN momken.user_roles ur ON ur.user_id=u.id WHERE u.status <> 'deleted' AND (NOT $3::boolean OR u.phone_e164 IN ` + demoSyntheticPhonesSQL + `) AND ($1='' OR u.phone_e164 ILIKE $2 OR p.full_name ILIKE $2 OR EXISTS(SELECT 1 FROM momken.user_roles x WHERE x.user_id=u.id AND x.role ILIKE $2)) GROUP BY u.id,p.full_name ORDER BY u.created_at DESC,u.id DESC LIMIT $4 OFFSET $5`
+		rows, err := h.DB.QueryContext(r.Context(), usersListSQL, query, pattern, demoOnly, pageSize, (page-1)*pageSize)
+		if err != nil {
 			http.Error(w, `{"error":"admin_users_failed"}`, 500)
 			return
 		}
 		defer rows.Close()
 		out := []map[string]any{}
 		for rows.Next() {
-			var id, phone, status, name string
+			var id, phone, status, name, rolesJSON string
 			var created time.Time
-			var rolesJSON string
 			if err := rows.Scan(&id, &phone, &status, &created, &name, &rolesJSON); err != nil {
-				slog.Error("admin users row scan failed", "error", err)
 				http.Error(w, `{"error":"admin_users_failed"}`, 500)
 				return
 			}
 			var roles []string
 			if err := json.Unmarshal([]byte(rolesJSON), &roles); err != nil {
-				slog.Error("admin users roles decode failed", "error", err)
 				http.Error(w, `{"error":"admin_users_failed"}`, 500)
 				return
 			}
 			out = append(out, map[string]any{"id": id, "phone": phone, "status": status, "created_at": created, "full_name": name, "roles": roles})
 		}
 		if err := rows.Err(); err != nil {
-			slog.Error("admin users row iteration failed", "error", err)
 			http.Error(w, `{"error":"admin_users_failed"}`, 500)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(out)
+		_ = json.NewEncoder(w).Encode(map[string]any{"items": out, "total": total, "page": page, "page_size": pageSize})
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/admin/patients":
-		rows, err := h.DB.QueryContext(r.Context(), `SELECT u.id::text,COALESCE(p.full_name,''),u.phone_e164,p.date_of_birth,p.sex,p.blood_type,p.updated_at FROM momken.patient_profiles p JOIN momken.users u ON u.id=p.user_id ORDER BY p.updated_at DESC LIMIT 500`)
+		page, pageSize, query, err := parseAdminListQuery(r.URL.Query())
+		if err != nil {
+			http.Error(w, `{"error":"invalid_patients_query"}`, 400)
+			return
+		}
+		pattern := "%" + query + "%"
+		demoOnly := isDemoAgentRequest(r)
+		var total int64
+		patientsCountSQL := `SELECT count(*) FROM momken.patient_profiles p JOIN momken.users u ON u.id=p.user_id WHERE u.status <> 'deleted' AND (NOT $3::boolean OR u.phone_e164 IN ` + demoSyntheticPhonesSQL + `) AND ($1='' OR p.full_name ILIKE $2 OR u.phone_e164 ILIKE $2)`
+		if err := h.DB.QueryRowContext(r.Context(), patientsCountSQL, query, pattern, demoOnly).Scan(&total); err != nil {
+			http.Error(w, `{"error":"admin_patients_failed"}`, 500)
+			return
+		}
+		patientsListSQL := `SELECT u.id::text,COALESCE(p.full_name,''),u.phone_e164,p.date_of_birth,p.sex,p.blood_type,p.updated_at FROM momken.patient_profiles p JOIN momken.users u ON u.id=p.user_id WHERE u.status <> 'deleted' AND (NOT $3::boolean OR u.phone_e164 IN ` + demoSyntheticPhonesSQL + `) AND ($1='' OR p.full_name ILIKE $2 OR u.phone_e164 ILIKE $2) ORDER BY p.updated_at DESC,u.id DESC LIMIT $4 OFFSET $5`
+		rows, err := h.DB.QueryContext(r.Context(), patientsListSQL, query, pattern, demoOnly, pageSize, (page-1)*pageSize)
 		if err != nil {
 			http.Error(w, `{"error":"admin_patients_failed"}`, 500)
 			return
@@ -171,11 +219,26 @@ func (h AdminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, `{"error":"admin_patients_failed"}`, 500)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(out)
+		_ = json.NewEncoder(w).Encode(map[string]any{"items": out, "total": total, "page": page, "page_size": pageSize})
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/admin/audit":
-		rows, err := h.DB.QueryContext(r.Context(), `SELECT event_id::text,action,resource_type,COALESCE(resource_id,''),COALESCE(actor_id::text,''),occurred_at FROM momken.audit_events ORDER BY occurred_at DESC LIMIT 500`)
+		page, pageSize, query, err := parseAuditQuery(r.URL.Query())
 		if err != nil {
-			http.Error(w, `{"error":"admin_audit_failed"}`, 500)
+			http.Error(w, `{"error":"invalid_audit_query"}`, http.StatusBadRequest)
+			return
+		}
+		pattern := "%" + query + "%"
+		demoOnly := isDemoAgentRequest(r)
+		user, _ := identity.UserFromContext(r.Context())
+		var total int64
+		auditCountSQL := `SELECT count(*) FROM momken.audit_events WHERE (NOT $3::boolean OR actor_id=$4::uuid) AND ($1 = '' OR action ILIKE $2 OR resource_type ILIKE $2 OR COALESCE(resource_id,'') ILIKE $2 OR COALESCE(actor_id::text,'') ILIKE $2)`
+		if err := h.DB.QueryRowContext(r.Context(), auditCountSQL, query, pattern, demoOnly, user.ID).Scan(&total); err != nil {
+			http.Error(w, `{"error":"admin_audit_failed"}`, http.StatusInternalServerError)
+			return
+		}
+		auditListSQL := `SELECT event_id::text,action,resource_type,COALESCE(resource_id,''),COALESCE(actor_id::text,''),occurred_at FROM momken.audit_events WHERE (NOT $3::boolean OR actor_id=$4::uuid) AND ($1 = '' OR action ILIKE $2 OR resource_type ILIKE $2 OR COALESCE(resource_id,'') ILIKE $2 OR COALESCE(actor_id::text,'') ILIKE $2) ORDER BY occurred_at DESC,event_id DESC LIMIT $5 OFFSET $6`
+		rows, err := h.DB.QueryContext(r.Context(), auditListSQL, query, pattern, demoOnly, user.ID, pageSize, (page-1)*pageSize)
+		if err != nil {
+			http.Error(w, `{"error":"admin_audit_failed"}`, http.StatusInternalServerError)
 			return
 		}
 		defer rows.Close()
@@ -184,16 +247,16 @@ func (h AdminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			var id, action, kind, resource, actor string
 			var at time.Time
 			if err := rows.Scan(&id, &action, &kind, &resource, &actor, &at); err != nil {
-				http.Error(w, `{"error":"admin_audit_failed"}`, 500)
+				http.Error(w, `{"error":"admin_audit_failed"}`, http.StatusInternalServerError)
 				return
 			}
 			out = append(out, map[string]any{"id": id, "action": action, "resource_type": kind, "resource_id": resource, "actor_id": actor, "occurred_at": at})
 		}
 		if err := rows.Err(); err != nil {
-			http.Error(w, `{"error":"admin_audit_failed"}`, 500)
+			http.Error(w, `{"error":"admin_audit_failed"}`, http.StatusInternalServerError)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(out)
+		_ = json.NewEncoder(w).Encode(map[string]any{"items": out, "total": total, "page": page, "page_size": pageSize})
 	case r.Method == http.MethodPatch && strings.HasPrefix(r.URL.Path, "/v1/admin/users/") && strings.HasSuffix(r.URL.Path, "/roles"):
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/admin/users/"), "/roles")
 		h.updateUserRoles(w, r, id)
@@ -229,26 +292,30 @@ func (h AdminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"id": id, "status": in.Status})
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/admin/overview":
 		var users, patients, records, medicines, activeSources, pendingImports, audit24h int64
+		user, _ := identity.UserFromContext(r.Context())
+		demoOnly := isDemoAgentRequest(r)
 		queries := []struct {
 			query string
 			dest  *int64
 		}{
-			{`SELECT count(*) FROM momken.users WHERE status='active'`, &users},
-			{`SELECT count(*) FROM momken.patient_profiles`, &patients},
-			{`SELECT count(*) FROM momken.medical_records`, &records},
-			{`SELECT count(*) FROM momken.drug_products`, &medicines},
-			{`SELECT count(*) FROM momken.drug_reference_sources WHERE active=TRUE`, &activeSources},
-			{`SELECT count(*) FROM momken.drug_import_batches WHERE status='pending_review'`, &pendingImports},
-			{`SELECT count(*) FROM momken.audit_events WHERE occurred_at >= now() - interval '24 hours'`, &audit24h},
+			{`SELECT count(*) FROM momken.users WHERE status='active' AND (NOT $1::boolean OR phone_e164 IN ` + demoSyntheticPhonesSQL + `) AND $2::uuid IS NOT NULL`, &users},
+			{`SELECT count(*) FROM momken.patient_profiles p JOIN momken.users u ON u.id=p.user_id WHERE (NOT $1::boolean OR u.phone_e164 IN ` + demoSyntheticPhonesSQL + `) AND $2::uuid IS NOT NULL`, &patients},
+			{`SELECT count(*) FROM momken.medical_records mr JOIN momken.users u ON u.id=mr.patient_id WHERE (NOT $1::boolean OR u.phone_e164 IN ` + demoSyntheticPhonesSQL + `) AND $2::uuid IS NOT NULL`, &records},
+			{`SELECT count(*) FROM momken.drug_products WHERE $1::boolean IS NOT NULL AND $2::uuid IS NOT NULL`, &medicines},
+			{`SELECT count(*) FROM momken.drug_reference_sources WHERE active=TRUE AND $1::boolean IS NOT NULL AND $2::uuid IS NOT NULL`, &activeSources},
+			{`SELECT count(*) FROM momken.drug_import_batches WHERE status='pending_review' AND $1::boolean IS NOT NULL AND $2::uuid IS NOT NULL`, &pendingImports},
+			{`SELECT count(*) FROM momken.audit_events WHERE occurred_at >= now() - interval '24 hours' AND (NOT $1::boolean OR actor_id=$2::uuid)`, &audit24h},
 		}
-		for _, q := range queries {
-			if err := h.DB.QueryRowContext(r.Context(), q.query).Scan(q.dest); err != nil {
+		for index, q := range queries {
+			if err := h.DB.QueryRowContext(r.Context(), q.query, demoOnly, user.ID).Scan(q.dest); err != nil {
+				log.Printf("admin overview metric query %d failed: %v", index, err)
 				http.Error(w, `{"error":"admin_overview_failed"}`, http.StatusInternalServerError)
 				return
 			}
 		}
-		rows, err := h.DB.QueryContext(r.Context(), `SELECT event_id::text,action,resource_type,COALESCE(resource_id,''),occurred_at FROM momken.audit_events ORDER BY occurred_at DESC LIMIT 8`)
+		rows, err := h.DB.QueryContext(r.Context(), `SELECT event_id::text,action,resource_type,COALESCE(resource_id,''),occurred_at FROM momken.audit_events WHERE (NOT $1::boolean OR actor_id=$2::uuid) ORDER BY occurred_at DESC LIMIT 8`, demoOnly, user.ID)
 		if err != nil {
+			log.Printf("admin overview activity query failed: %v", err)
 			http.Error(w, `{"error":"admin_overview_failed"}`, http.StatusInternalServerError)
 			return
 		}
@@ -350,10 +417,29 @@ func (h AdminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, `{"error":"invalid_import_submission","detail":"`+strings.ReplaceAll(strings.ReplaceAll(err.Error(), `"`, ``), "\\", "")+`"}`, 422)
 			return
 		}
-		var id string
-		err = h.DB.QueryRowContext(r.Context(), `INSERT INTO momken.drug_import_batches(source_id,country_code,source_version,checksum_sha256,payload,created_by) SELECT id,$2,$3,$4,$5::jsonb,$6 FROM momken.drug_reference_sources WHERE id=$1::uuid AND country_code=$2 RETURNING id::text`, in.SourceID, strings.ToUpper(in.CountryCode), in.SourceVersion, checksum, string(in.Payload), user.ID).Scan(&id)
+		var sourceBaseURL string
+		err = h.DB.QueryRowContext(r.Context(), `SELECT base_url FROM momken.drug_reference_sources WHERE id=$1::uuid AND country_code=$2 AND active=TRUE AND reviewed_at IS NOT NULL AND trust_level IN ('national_regulator','government','recognized_reference')`, in.SourceID, strings.ToUpper(in.CountryCode)).Scan(&sourceBaseURL)
 		if errors.Is(err, sql.ErrNoRows) {
-			http.Error(w, `{"error":"source_not_found_for_country"}`, 404)
+			http.Error(w, `{"error":"source_not_found_or_inactive_for_country"}`, 404)
+			return
+		}
+		if err != nil {
+			http.Error(w, `{"error":"source_lookup_failed"}`, 500)
+			return
+		}
+		var importPayload ImportPayload
+		if err = json.Unmarshal(in.Payload, &importPayload); err != nil {
+			http.Error(w, `{"error":"invalid_import_submission"}`, 422)
+			return
+		}
+		if err = validateImportSourceReferences(importPayload, sourceBaseURL); err != nil {
+			http.Error(w, `{"error":"invalid_import_source_reference"}`, 422)
+			return
+		}
+		var id string
+		err = h.DB.QueryRowContext(r.Context(), `INSERT INTO momken.drug_import_batches(source_id,country_code,source_version,checksum_sha256,payload,created_by) SELECT id,$2,$3,$4,$5::jsonb,$6 FROM momken.drug_reference_sources WHERE id=$1::uuid AND country_code=$2 AND active=TRUE AND reviewed_at IS NOT NULL AND trust_level IN ('national_regulator','government','recognized_reference') RETURNING id::text`, in.SourceID, strings.ToUpper(in.CountryCode), in.SourceVersion, checksum, string(in.Payload), user.ID).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			http.Error(w, `{"error":"source_not_found_or_inactive_for_country"}`, 404)
 			return
 		}
 		if err != nil {
@@ -444,7 +530,7 @@ func (h AdminHandler) approveImport(r *http.Request, id string) error {
 	defer tx.Rollback()
 	var sourceID, country, version, status string
 	var raw []byte
-	err = tx.QueryRowContext(r.Context(), `SELECT b.source_id::text,b.country_code,b.source_version,b.status,b.payload FROM momken.drug_import_batches b JOIN momken.drug_reference_sources s ON s.id=b.source_id WHERE b.id=$1::uuid AND s.active=TRUE FOR UPDATE OF b`, id).Scan(&sourceID, &country, &version, &status, &raw)
+	err = tx.QueryRowContext(r.Context(), `SELECT b.source_id::text,b.country_code,b.source_version,b.status,b.payload FROM momken.drug_import_batches b JOIN momken.drug_reference_sources s ON s.id=b.source_id AND s.country_code=b.country_code WHERE b.id=$1::uuid AND s.active=TRUE AND s.reviewed_at IS NOT NULL AND s.trust_level IN ('national_regulator','government','recognized_reference') FOR UPDATE OF b`, id).Scan(&sourceID, &country, &version, &status, &raw)
 	if err != nil {
 		return err
 	}

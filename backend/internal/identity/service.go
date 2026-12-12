@@ -3,10 +3,12 @@ package identity
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
 var ErrDeliveryUnavailable = errors.New("SMS delivery is not configured")
+var ErrDeliveryFailed = errors.New("OTP delivery failed")
 var ErrDemoAgentUnavailable = errors.New("demo agent is available only in development")
 
 type ChallengeStore interface {
@@ -43,24 +45,33 @@ func (s Service) RequestOTP(c context.Context, p string) error {
 	if e != nil {
 		return e
 	}
-	code := s.DevOTPCode
-	if code == "" {
-		if s.SMS == nil {
+
+	// A configured delivery provider always takes precedence over the fixed
+	// development code. The fixed code remains a local-only fallback when
+	// no provider is configured; it must never silently suppress WhatsApp.
+	code := ""
+	if s.SMS == nil {
+		code = s.DevOTPCode
+		if code == "" {
 			return ErrDeliveryUnavailable
 		}
+	} else {
 		code, e = GenerateOTP()
 		if e != nil {
 			return e
 		}
 	}
+
 	now := s.now()
 	if e = s.Store.CreateChallenge(c, p, HashOTP(s.HMACSecret, p, code), now.Add(5*time.Minute), now); e != nil {
 		return e
 	}
-	if s.DevOTPCode != "" {
-		return nil
+	if s.SMS != nil {
+		if e = s.SMS.SendOTP(c, p, code); e != nil {
+			return fmt.Errorf("%w: %v", ErrDeliveryFailed, e)
+		}
 	}
-	return s.SMS.SendOTP(c, p, code)
+	return nil
 }
 func (s Service) VerifyOTP(c context.Context, p, code string) (VerifyResult, error) {
 	p, e := NormalizePhone(p)

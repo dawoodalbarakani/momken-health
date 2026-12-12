@@ -1,12 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  basePath: "/admin",
+  distDir: process.env.MOMKEN_ADMIN_DIST_DIR || ".next",
   reactCompiler: true,
+  experimental: { cpus: 2 },
   compiler: { removeConsole: process.env.NODE_ENV === "production" },
-  async rewrites() {
-    return [{ source: "/api/backend/:path*", destination: "http://127.0.0.1:18088/:path*" }];
-  },
-  async redirects() {
-    return [{ source: "/dashboard", destination: "/dashboard/overview", permanent: false }];
-  },
 };
 export default nextConfig;
