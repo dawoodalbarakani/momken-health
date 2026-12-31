@@ -17,7 +17,7 @@ Momken Health is a privacy-first digital health platform for individuals and hea
 - Android: Kotlin, Jetpack Compose, Material 3.
 - Backend: Go modular monolith, REST APIs and OpenAPI 3.1.
 - Primary database: PostgreSQL.
-- Local Android persistence: Room with encryption and Android Keystore-backed key protection.
+- Local Android persistence: encrypted local vault using Android Keystore-backed key protection.
 - Interoperability: HL7 FHIR R4 at the exchange boundary.
 
 ## Project principles

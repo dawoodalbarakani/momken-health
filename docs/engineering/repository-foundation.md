@@ -55,12 +55,14 @@ The baseline contains both `.agents/` and `agent/`. Their trees have the same 1,
 - Android Gradle Plugin: 9.4.0.
 - Kotlin Compose plugin: 2.4.21.
 - Compile SDK: 36; Java source/target compatibility: 17.
+- The current local vault implementation uses encrypted file persistence and Android Keystore-backed key protection. Some existing documentation refers to Room; verify and reconcile that documentation before treating Room as the active persistence implementation.
 - Run:
   ```bash
   cd android
   ./gradlew testDebugUnitTest --no-daemon
   ```
 - CI runs unit tests only; it does not create, sign, install or publish APK/AAB artifacts.
+- Missing launcher and service illustration resources discovered by the initial CI run were restored using a shared neutral healthcare illustration. Feature-specific artwork remains a design follow-up.
 
 ### Marketing site
 
@@ -95,6 +97,6 @@ Use short-lived work branches and pull requests. Do not commit directly to `main
 ## Phase 0 follow-ups
 
 - Confirm the canonical owner of `.agents/` versus `agent/` and reconcile the one differing skill file before any cleanup.
-- Confirm the admin portal's independent Git/worktree boundary and decide how its CI is owned.
+- Confirm the admin portal's independent worktree boundary and decide how its CI is owned.
 - Resolve the dual npm/pnpm lockfile policy for the admin portal.
 - Enable branch protection and required checks in GitHub settings.
