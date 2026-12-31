@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shared neutral healthcare illustration used until feature-specific artwork is added. -->
+    <item name="health_service_appointments" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_medications" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_vaccinations" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_labs" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_imaging" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_procedures" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_activity" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_sleep" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_nutrition" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_reminders" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_care_plan" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_consents" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_vitals" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_allergies" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_conditions" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_documents" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_providers" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_devices" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_family" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_insurance" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_emergency" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_health_connect" type="drawable">@drawable/health_service_placeholder</item>
+    <item name="health_service_health_goals" type="drawable">@drawable/health_service_placeholder</item>
+</resources>
