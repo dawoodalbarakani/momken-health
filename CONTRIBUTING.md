@@ -16,7 +16,7 @@ This guide applies to changes in the `momken-health` repository. Read [AGENTS.md
 5. Open a pull request to `main`. Describe the change, its risks, verification performed and any follow-up work.
 6. Do not merge a pull request until its required checks and review are complete.
 
-Do not commit directly to `main`. The current repository snapshot has `main` unprotected; branch protection and required-check rules must be enabled in GitHub repository settings by an administrator. A workflow file alone does not enforce branch protection.
+Do not commit directly to `main`. At the Phase 0 baseline, `main` was unprotected. Phase 0 subsequently enabled repository branch protection requiring pull requests, one approving review, the Backend / Go, Android / Unit tests and Marketing / Node checks, an up-to-date branch, resolved conversations and linear history. Force pushes and branch deletion are disabled. Administrator enforcement remains disabled to preserve owner recovery access. A workflow file alone does not enforce branch protection.
 
 ## Verification
 

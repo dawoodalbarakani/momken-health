@@ -6,7 +6,7 @@ This document records the repository layout, ownership boundaries and verificati
 
 ## Baseline
 
-- Repository: `dawoodalbarakani/momken-health` (private).
+- Repository: `dawoodalbarakani/momken-health` (public).
 - Default branch: `main`.
 - Baseline commit inspected for this phase: `5168700c9cf45d278b3bb2851b4016ec50edcf8b`.
 - The inspected baseline had no `.github/workflows/` directory and no branch protection on `main`.
@@ -92,11 +92,11 @@ The workflow does not deploy, publish artifacts, access secrets or touch product
 
 ## Branch and review policy
 
-Use short-lived work branches and pull requests. Do not commit directly to `main`. At the inspected baseline, `main` was unprotected; GitHub repository settings still need an administrator to require pull requests, review approval and successful CI checks. Documentation and workflow files cannot enforce those repository-level settings.
+Use short-lived work branches and pull requests. Do not commit directly to `main`. The baseline `main` branch was unprotected; Phase 0 has since enabled repository protection requiring pull requests, one approving review, the three CI checks (Backend / Go, Android / Unit tests and Marketing / Node), an up-to-date branch, resolved conversations and linear history. Force pushes and branch deletion are disabled. Administrator enforcement remains disabled. These are GitHub repository settings; documentation and workflow files alone cannot enforce them.
 
 ## Phase 0 follow-ups
 
 - Confirm the canonical owner of `.agents/` versus `agent/` and reconcile the one differing skill file before any cleanup.
 - Confirm the admin portal's independent worktree boundary and decide how its CI is owned.
 - Resolve the dual npm/pnpm lockfile policy for the admin portal.
-- Enable branch protection and required checks in GitHub settings.
+- Replace the temporary shared service illustration with feature-specific approved artwork.
