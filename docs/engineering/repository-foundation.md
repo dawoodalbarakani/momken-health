@@ -34,7 +34,10 @@ The backend remains a modular monolith. The administration portal is not the fut
 
 ## Agent instruction directories
 
-The baseline contains both `.agents/` and `agent/`. Their trees have the same 1,768 relative paths; one same-path file has different content: `skills/design-taste-frontend/SKILL.md`. This is a near-mirror, not proof that either directory is disposable. Preserve both until the project owner chooses a canonical source and the differing file is reconciled. The `.claude/` directory is also retained.
+- `.agents/` is the canonical source for shared agent instructions and skills.
+- `agent/` is the synchronized compatibility mirror. Keep corresponding files in sync when the canonical source changes; do not edit the mirror independently.
+- The previously differing `skills/design-taste-frontend/SKILL.md` was reconciled from `.agents/` into `agent/`.
+- Retain `.claude/`; it is a separate instruction directory.
 
 ## Toolchains and local checks
 
@@ -88,7 +91,7 @@ The root workflow at `.github/workflows/ci.yml` runs on pushes, pull requests an
 2. Android unit tests using the checked-in Gradle wrapper.
 3. Marketing site tests and production build.
 
-The workflow does not deploy, publish artifacts, access secrets or touch production infrastructure.
+The workflow does not deploy, publish artifacts, access secrets or touch production infrastructure. The admin portal is excluded until its separate worktree/repository boundary and CI ownership are confirmed.
 
 ## Branch and review policy
 
@@ -96,7 +99,6 @@ Use short-lived work branches and pull requests. Do not commit directly to `main
 
 ## Phase 0 follow-ups
 
-- Confirm the canonical owner of `.agents/` versus `agent/` and reconcile the one differing skill file before any cleanup.
 - Confirm the admin portal's independent worktree boundary and decide how its CI is owned.
 - Resolve the dual npm/pnpm lockfile policy for the admin portal.
 - Replace the temporary shared service illustration with feature-specific approved artwork.
