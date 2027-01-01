@@ -154,3 +154,16 @@ func (h AdminHandler) updateUserRoles(w http.ResponseWriter, r *http.Request, id
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "roles": roles})
 }
+
+func parseAdminUserStatus(body []byte) (string, error) {
+	var in struct {
+		Status string `json:"status"`
+	}
+	if err := strictAdminDecode(body, &in); err != nil {
+		return "", err
+	}
+	if in.Status != "active" && in.Status != "suspended" {
+		return "", errors.New("invalid user status")
+	}
+	return in.Status, nil
+}
