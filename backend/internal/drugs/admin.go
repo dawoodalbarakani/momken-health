@@ -76,7 +76,7 @@ type importSubmission struct {
 
 func parseImportSubmission(body []byte) (importSubmission, string, error) {
 	var in importSubmission
-	if err := json.Unmarshal(body, &in); err != nil {
+	if err := strictAdminDecode(body, &in); err != nil {
 		return in, "", errors.New("invalid JSON submission")
 	}
 	if len(in.SourceID) != 36 || !isUUID(in.SourceID) {
