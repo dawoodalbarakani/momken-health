@@ -66,6 +66,14 @@ type BookingInput struct {
 	Notes     string `json:"notes"`
 }
 
+const bookingSelect = `SELECT b.id::text,b.provider_id::text,p.display_name,p.specialty,p.facility_name,p.location,b.slot_id::text,s.starts_at,s.ends_at,b.visit_type,b.visit_mode,b.notes,b.status,b.created_at FROM momken.appointment_bookings b JOIN momken.provider_profiles p ON p.id=b.provider_id JOIN momken.provider_slots s ON s.id=b.slot_id WHERE b.id::text=$1`
+
+func scanBooking(row *sql.Row) (Booking, error) {
+	var v Booking
+	err := row.Scan(&v.ID, &v.ProviderID, &v.ProviderName, &v.Specialty, &v.FacilityName, &v.Location, &v.SlotID, &v.StartsAt, &v.EndsAt, &v.VisitType, &v.VisitMode, &v.Notes, &v.Status, &v.CreatedAt)
+	return v, err
+}
+
 type Store interface {
 	ListProviders(context.Context, string, string) ([]Provider, error)
 	GetProvider(context.Context, string) (Provider, error)
@@ -269,8 +277,10 @@ func (s SQLStore) CreateBooking(ctx context.Context, patient string, in BookingI
 	if err != nil {
 		return v, err
 	}
-	v.StartsAt = slot.StartsAt
-	v.EndsAt = slot.EndsAt
+	v, err = scanBooking(tx.QueryRowContext(ctx, bookingSelect, v.ID))
+	if err != nil {
+		return Booking{}, err
+	}
 	return v, tx.Commit()
 }
 func (s SQLStore) ListBookings(ctx context.Context, uid string, clinician bool) ([]Booking, error) {
@@ -339,10 +349,14 @@ func (s SQLStore) TransitionBooking(ctx context.Context, uid, actor, id, to stri
 	if err != nil {
 		return v, err
 	}
-	if err = tx.Commit(); err != nil {
-		return v, err
+	v, err = scanBooking(tx.QueryRowContext(ctx, bookingSelect, id))
+	if err != nil {
+		return Booking{}, err
 	}
-	return Booking{ID: id, SlotID: slotID, Status: to}, nil
+	if err = tx.Commit(); err != nil {
+		return Booking{}, err
+	}
+	return v, nil
 }
 
 // ListClinicianSlots returns the current provider's own slots, including booked
