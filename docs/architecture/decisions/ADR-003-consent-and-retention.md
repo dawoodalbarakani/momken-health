@@ -7,3 +7,7 @@
 - **Open questions:** Does Sync Vault revocation retain the last encrypted snapshot for user-initiated restore? Is immediate deletion offered separately? What is the backup expiry window? How are deletion requests propagated to replicas and logs? Which audit metadata must remain?
 - **Required safeguards:** Consent changes and sync writes must be transactionally ordered. No sync write may succeed after revocation has taken effect. Deletion must be idempotent and auditable. Retention periods require explicit policy approval; do not invent them in code.
 - **Consequences:** Implementation of destructive deletion semantics is blocked until product/privacy policy is approved.
+
+## Implementation update — 2027-01-01
+
+The SQL store now serializes snapshot reads, writes, explicit deletes, and consent grants/revocations with the same transaction-scoped advisory lock keyed by authenticated user and scope. A revocation waits for an already-running operation on that scope; after the revocation transaction commits, later reads and writes observe the revoked consent and are rejected. The encrypted snapshot is intentionally retained on revocation: deletion and backup expiry remain separate policy decisions and are not inferred from consent withdrawal. PostgreSQL integration coverage exercises lock contention and verifies that a write after committed revocation is rejected.

@@ -59,9 +59,18 @@ type Store interface {
 
 type SQLStore struct{ DB *sql.DB }
 
+func lockSyncScope(ctx context.Context, tx *sql.Tx, userID, scope string) error {
+	_, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, userID+":"+scope)
+	return err
+}
+
 func (s SQLStore) Get(ctx context.Context, userID, scope string, policyVersion int) (Snapshot, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil { return Snapshot{}, err }
+	defer tx.Rollback()
+	if err := lockSyncScope(ctx, tx, userID, scope); err != nil { return Snapshot{}, err }
 	var result Snapshot
-	err := s.DB.QueryRowContext(ctx, `SELECT snapshot.scope,snapshot.revision,snapshot.payload,snapshot.payload_sha256,
+	err = tx.QueryRowContext(ctx, `SELECT snapshot.scope,snapshot.revision,snapshot.payload,snapshot.payload_sha256,
 		snapshot.purpose,snapshot.updated_at
 		FROM momken.patient_encrypted_sync_snapshots snapshot
 		JOIN momken.patient_sync_consents consent ON consent.user_id=snapshot.user_id AND consent.scope=snapshot.scope
@@ -70,34 +79,43 @@ func (s SQLStore) Get(ctx context.Context, userID, scope string, policyVersion i
 		Scan(&result.Scope, &result.Revision, &result.Payload, &result.SHA256, &result.Purpose, &result.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		var active bool
-		if checkErr := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM momken.patient_sync_consents
+		if checkErr := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM momken.patient_sync_consents
 			WHERE user_id=$1 AND scope=$2 AND policy_version=$3 AND revoked_at IS NULL)`, userID, scope, policyVersion).Scan(&active); checkErr != nil {
 			return Snapshot{}, checkErr
 		}
-		if !active {
-			return Snapshot{}, ErrConsentRequired
-		}
+		if !active { return Snapshot{}, ErrConsentRequired }
 		return Snapshot{}, ErrNotFound
 	}
-	return result, err
+	if err != nil { return Snapshot{}, err }
+	if err := tx.Commit(); err != nil { return Snapshot{}, err }
+	return result, nil
 }
 
 func (s SQLStore) GrantConsent(ctx context.Context, userID, scope, purpose string, policyVersion int) (Consent, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil { return Consent{}, err }
+	defer tx.Rollback()
+	if err := lockSyncScope(ctx, tx, userID, scope); err != nil { return Consent{}, err }
 	var result Consent
-	err := s.DB.QueryRowContext(ctx, `INSERT INTO momken.patient_sync_consents(user_id,scope,purpose,policy_version,granted_at,revoked_at)
+	err = tx.QueryRowContext(ctx, `INSERT INTO momken.patient_sync_consents(user_id,scope,purpose,policy_version,granted_at,revoked_at)
 		VALUES($1,$2,$3,$4,now(),NULL)
 		ON CONFLICT(user_id,scope) DO UPDATE SET purpose=EXCLUDED.purpose,policy_version=EXCLUDED.policy_version,
 		granted_at=now(),revoked_at=NULL
-		RETURNING scope,purpose,policy_version,granted_at,revoked_at`,
-		userID, scope, purpose, policyVersion).
+		RETURNING scope,purpose,policy_version,granted_at,revoked_at`, userID, scope, purpose, policyVersion).
 		Scan(&result.Scope, &result.Purpose, &result.PolicyVersion, &result.GrantedAt, &result.RevokedAt)
-	return result, err
+	if err != nil { return Consent{}, err }
+	if err := tx.Commit(); err != nil { return Consent{}, err }
+	return result, nil
 }
 
 func (s SQLStore) RevokeConsent(ctx context.Context, userID, scope string) error {
-	_, err := s.DB.ExecContext(ctx, `UPDATE momken.patient_sync_consents SET revoked_at=COALESCE(revoked_at,now())
-		WHERE user_id=$1 AND scope=$2`, userID, scope)
-	return err
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil { return err }
+	defer tx.Rollback()
+	if err := lockSyncScope(ctx, tx, userID, scope); err != nil { return err }
+	if _, err := tx.ExecContext(ctx, `UPDATE momken.patient_sync_consents SET revoked_at=COALESCE(revoked_at,now())
+		WHERE user_id=$1 AND scope=$2`, userID, scope); err != nil { return err }
+	return tx.Commit()
 }
 
 func (s SQLStore) Delete(ctx context.Context, userID, scope string, expectedRevision int64) error {
@@ -106,9 +124,7 @@ func (s SQLStore) Delete(ctx context.Context, userID, scope string, expectedRevi
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, userID+":"+scope); err != nil {
-		return err
-	}
+	if err := lockSyncScope(ctx, tx, userID, scope); err != nil { return err }
 	var current int64
 	err = tx.QueryRowContext(ctx, `SELECT revision FROM momken.patient_encrypted_sync_snapshots WHERE user_id=$1 AND scope=$2 FOR UPDATE`, userID, scope).Scan(&current)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -132,9 +148,7 @@ func (s SQLStore) Put(ctx context.Context, userID, scope, idempotencyKey string,
 		return Snapshot{}, err
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, userID+":"+scope); err != nil {
-		return Snapshot{}, err
-	}
+	if err := lockSyncScope(ctx, tx, userID, scope); err != nil { return Snapshot{}, err }
 
 	var purpose string
 	err = tx.QueryRowContext(ctx, `SELECT purpose FROM momken.patient_sync_consents
