@@ -492,24 +492,47 @@ func (h AdminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPatch && strings.HasPrefix(r.URL.Path, "/v1/admin/drugs/imports/") && strings.HasSuffix(r.URL.Path, "/reject"):
 		user, _ := identity.UserFromContext(r.Context())
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/admin/drugs/imports/"), "/reject")
+		if !isUUID(id) {
+			http.Error(w, `{"error":"invalid_import_id"}`, 400)
+			return
+		}
+		raw, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
 		var in struct {
 			Reason string `json:"reason"`
 		}
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil || strings.TrimSpace(in.Reason) == "" {
+		if readErr != nil || strictAdminDecode(raw, &in) != nil || strings.TrimSpace(in.Reason) == "" || len(in.Reason) > 1000 {
 			http.Error(w, `{"error":"rejection_reason_required"}`, 400)
 			return
 		}
-		res, err := h.DB.ExecContext(r.Context(), `UPDATE momken.drug_import_batches SET status='rejected',reviewed_by=$2,reviewed_at=now(),rejection_reason=$3 WHERE id=$1::uuid AND status='pending_review'`, id, user.ID, in.Reason)
+		in.Reason = strings.TrimSpace(in.Reason)
+		tx, err := h.DB.BeginTx(r.Context(), nil)
 		if err != nil {
 			http.Error(w, `{"error":"import_rejection_failed"}`, 500)
 			return
 		}
-		n, _ := res.RowsAffected()
+		defer tx.Rollback()
+		res, err := tx.ExecContext(r.Context(), `UPDATE momken.drug_import_batches SET status='rejected',reviewed_by=$2,reviewed_at=now(),rejection_reason=$3 WHERE id=$1::uuid AND status='pending_review'`, id, user.ID, in.Reason)
+		if err != nil {
+			http.Error(w, `{"error":"import_rejection_failed"}`, 500)
+			return
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			http.Error(w, `{"error":"import_rejection_failed"}`, 500)
+			return
+		}
 		if n == 0 {
 			http.Error(w, `{"error":"pending_import_not_found"}`, 404)
 			return
 		}
-		_, _ = h.DB.ExecContext(r.Context(), `INSERT INTO momken.audit_events(actor_id,action,resource_type,resource_id) VALUES($1::uuid,'drug_import_rejected','drug_import_batch',$2)`, user.ID, id)
+		if _, err = tx.ExecContext(r.Context(), `INSERT INTO momken.audit_events(actor_id,action,resource_type,resource_id) VALUES($1::uuid,'drug_import_rejected','drug_import_batch',$2)`, user.ID, id); err != nil {
+			http.Error(w, `{"error":"import_rejection_failed"}`, 500)
+			return
+		}
+		if err = tx.Commit(); err != nil {
+			http.Error(w, `{"error":"import_rejection_failed"}`, 500)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]string{"id": id, "status": "rejected"})
 	case r.Method == http.MethodPatch && strings.HasPrefix(r.URL.Path, "/v1/admin/drugs/sources/") && strings.HasSuffix(r.URL.Path, "/approve"):
 		user, _ := identity.UserFromContext(r.Context())
