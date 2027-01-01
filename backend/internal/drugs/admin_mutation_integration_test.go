@@ -75,14 +75,14 @@ func TestAdminUserStatusAndAuditAreAtomicPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err = db.ExecContext(ctx, `
-		CREATE OR REPLACE FUNCTION momken.test_fail_admin_status_audit() RETURNS trigger AS $
+		CREATE OR REPLACE FUNCTION momken.test_fail_admin_status_audit() RETURNS trigger AS $func$
 		BEGIN
 			IF NEW.action LIKE 'user_status_%' THEN
 				RAISE EXCEPTION 'forced audit failure';
 			END IF;
 			RETURN NEW;
 		END;
-		$ LANGUAGE plpgsql
+		$func$ LANGUAGE plpgsql
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -113,4 +113,3 @@ func TestAdminUserStatusAndAuditAreAtomicPostgres(t *testing.T) {
 		t.Fatalf("active audit count=%d after forced failure, want 0", auditCount)
 	}
 }
-
