@@ -274,25 +274,45 @@ func (h AdminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, `{"error":"cannot_change_own_status"}`, 409)
 			return
 		}
-		var in struct {
-			Status string `json:"status"`
-		}
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) != nil || (in.Status != "active" && in.Status != "suspended") {
+		raw, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, 1024))
+		if readErr != nil {
 			http.Error(w, `{"error":"invalid_user_status"}`, 400)
 			return
 		}
-		res, err := h.DB.ExecContext(r.Context(), `UPDATE momken.users SET status=$2,updated_at=now() WHERE id=$1::uuid AND status <> 'deleted'`, id, in.Status)
+		status, parseErr := parseAdminUserStatus(raw)
+		if parseErr != nil {
+			http.Error(w, `{"error":"invalid_user_status"}`, 400)
+			return
+		}
+		tx, err := h.DB.BeginTx(r.Context(), nil)
 		if err != nil {
 			http.Error(w, `{"error":"user_status_update_failed"}`, 500)
 			return
 		}
-		n, _ := res.RowsAffected()
+		defer tx.Rollback()
+		res, err := tx.ExecContext(r.Context(), `UPDATE momken.users SET status=$2,updated_at=now() WHERE id=$1::uuid AND status <> 'deleted'`, id, status)
+		if err != nil {
+			http.Error(w, `{"error":"user_status_update_failed"}`, 500)
+			return
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			http.Error(w, `{"error":"user_status_update_failed"}`, 500)
+			return
+		}
 		if n == 0 {
 			http.Error(w, `{"error":"user_not_found"}`, 404)
 			return
 		}
-		_, _ = h.DB.ExecContext(r.Context(), `INSERT INTO momken.audit_events(actor_id,action,resource_type,resource_id) VALUES($1::uuid,$2,'user',$3)`, user.ID, "user_status_"+in.Status, id)
-		_ = json.NewEncoder(w).Encode(map[string]string{"id": id, "status": in.Status})
+		if _, err = tx.ExecContext(r.Context(), `INSERT INTO momken.audit_events(actor_id,action,resource_type,resource_id) VALUES($1::uuid,$2,'user',$3)`, user.ID, "user_status_"+status, id); err != nil {
+			http.Error(w, `{"error":"user_status_update_failed"}`, 500)
+			return
+		}
+		if err = tx.Commit(); err != nil {
+			http.Error(w, `{"error":"user_status_update_failed"}`, 500)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"id": id, "status": status})
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/admin/overview":
 		var users, patients, records, medicines, activeSources, pendingImports, audit24h int64
 		user, _ := identity.UserFromContext(r.Context())
