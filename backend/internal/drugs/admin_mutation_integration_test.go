@@ -71,20 +71,25 @@ func TestAdminUserStatusAndAuditAreAtomicPostgres(t *testing.T) {
 		t.Fatalf("audit count=%d, want 1", auditCount)
 	}
 
-	_, err = db.ExecContext(ctx, `
-		CREATE OR REPLACE FUNCTION momken.test_fail_admin_status_audit() RETURNS trigger AS $$
+	if _, err = db.ExecContext(ctx, `DROP TRIGGER IF EXISTS test_fail_admin_status_audit ON momken.audit_events`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `
+		CREATE OR REPLACE FUNCTION momken.test_fail_admin_status_audit() RETURNS trigger AS $
 		BEGIN
 			IF NEW.action LIKE 'user_status_%' THEN
 				RAISE EXCEPTION 'forced audit failure';
 			END IF;
 			RETURN NEW;
 		END;
-		$$ LANGUAGE plpgsql;
-		DROP TRIGGER IF EXISTS test_fail_admin_status_audit ON momken.audit_events;
+		$ LANGUAGE plpgsql
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `
 		CREATE TRIGGER test_fail_admin_status_audit BEFORE INSERT ON momken.audit_events
-		FOR EACH ROW EXECUTE FUNCTION momken.test_fail_admin_status_audit();
-	`)
-	if err != nil {
+		FOR EACH ROW EXECUTE FUNCTION momken.test_fail_admin_status_audit()
+	`); err != nil {
 		t.Fatal(err)
 	}
 	defer func() {
