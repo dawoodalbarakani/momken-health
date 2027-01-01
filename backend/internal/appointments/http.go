@@ -98,7 +98,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": "invalid_patient_booking_status"})
 			return
 		}
-		v, err := h.Store.TransitionBooking(r.Context(), user.ID, false, parts[3], in.Status)
+		v, err := h.Store.TransitionBooking(r.Context(), user.ID, "patient", parts[3], in.Status)
 		h.transitionResult(w, v, err)
 	case clinician && parts[2] == "profile" && len(parts) == 3 && r.Method == http.MethodGet:
 		v, err := h.Store.GetProviderForUser(r.Context(), user.ID)
@@ -222,16 +222,23 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !decodeJSON(w, r, &in) {
 			return
 		}
-		if in.Status != "confirmed" && in.Status != "rejected" && in.Status != "completed" && in.Status != "cancelled" {
+		if in.Status != "confirmed" && in.Status != "rejected" && in.Status != "completed" && in.Status != "cancelled" && in.Status != "no_show" {
 			writeJSON(w, 400, map[string]string{"error": "invalid_provider_booking_status"})
 			return
 		}
-		v, err := h.Store.TransitionBooking(r.Context(), user.ID, true, parts[3], in.Status)
+		v, err := h.Store.TransitionBooking(r.Context(), user.ID, clinicianActor(user), parts[3], in.Status)
 		h.transitionResult(w, v, err)
 	default:
 		writeJSON(w, 405, map[string]string{"error": "method_not_allowed"})
 	}
 }
+func clinicianActor(user identity.AuthenticatedUser) string {
+	for _, role := range user.Roles {
+		if role == "provider_admin" { return role }
+	}
+	return "clinician"
+}
+
 func (h Handler) transitionResult(w http.ResponseWriter, v Booking, err error) {
 	if errors.Is(err, ErrNotFound) {
 		writeJSON(w, 404, map[string]string{"error": "booking_not_found"})

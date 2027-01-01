@@ -1,0 +1,232 @@
+openapi: 3.1.0
+info:
+  title: Momken Health Appointments API
+  version: 0.1.0
+  description: |
+    Patient booking requests and clinician appointment management.
+    Authentication is bearer-session based. Patient and clinician ownership
+    are derived from the authenticated principal; request bodies never accept
+    patient or provider ownership identifiers.
+servers:
+  - url: http://127.0.0.1:18082
+security:
+  - bearerAuth: []
+paths:
+  /v1/patient/bookings:
+    get:
+      summary: List the authenticated patient's bookings
+      description: Returns only bookings owned by the authenticated patient.
+      responses:
+        '200':
+          description: Patient booking history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Booking'
+        '401':
+          description: Missing or invalid session
+        '403':
+          description: Authenticated role is not patient
+    post:
+      summary: Request an appointment
+      description: |
+        Creates a requested booking and reserves the selected available slot
+        atomically. The patient identity is taken from the authenticated
+        session, not from the request body.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingInput'
+      responses:
+        '201':
+          description: Booking request created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          description: Invalid booking request
+        '401':
+          description: Missing or invalid session
+        '403':
+          description: Authenticated role is not patient
+        '409':
+          description: Slot is no longer available
+  /v1/patient/bookings/{bookingId}/status:
+    patch:
+      summary: Cancel an owned booking
+      description: |
+        Patients may request only the cancelled state. Ownership is checked
+        against the authenticated patient. Terminal bookings cannot be changed.
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  const: cancelled
+      responses:
+        '200':
+          description: Booking cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          description: Patient may request cancelled only
+        '401':
+          description: Missing or invalid session
+        '403':
+          description: Authenticated role is not patient
+        '404':
+          description: Booking not found for this patient
+        '409':
+          description: Invalid or terminal state transition
+  /v1/clinician/bookings:
+    get:
+      summary: List bookings for the authenticated provider
+      description: Returns bookings attached to the provider profile owned by the authenticated clinician.
+      responses:
+        '200':
+          description: Provider booking inbox
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Booking'
+        '401':
+          description: Missing or invalid session
+        '403':
+          description: Authenticated role is not clinician or provider_admin
+  /v1/clinician/bookings/{bookingId}:
+    patch:
+      summary: Transition an owned provider booking
+      description: |
+        The provider may confirm or reject a requested booking, cancel a
+        requested or confirmed booking, or record completed/no_show for a
+        confirmed booking after the scheduled slot end. Completed, rejected,
+        cancelled, and no_show are terminal. Every accepted transition is
+        audited in the same database transaction.
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [confirmed, rejected, cancelled, completed, no_show]
+      responses:
+        '200':
+          description: Booking transitioned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          description: Invalid provider status value
+        '401':
+          description: Missing or invalid session
+        '403':
+          description: Authenticated role is not clinician or provider_admin
+        '404':
+          description: Booking not found for this provider
+        '409':
+          description: Invalid transition, terminal state, or appointment has not ended
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    BookingId:
+      name: bookingId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    BookingStatus:
+      type: string
+      enum: [requested, confirmed, rejected, cancelled, completed, no_show]
+    BookingInput:
+      type: object
+      additionalProperties: false
+      required: [slot_id, visit_type, visit_mode]
+      properties:
+        slot_id:
+          type: string
+          format: uuid
+        visit_type:
+          type: string
+        visit_mode:
+          type: string
+        notes:
+          type: string
+    Booking:
+      type: object
+      required:
+        - id
+        - provider_id
+        - provider_name
+        - specialty
+        - facility_name
+        - location
+        - slot_id
+        - starts_at
+        - ends_at
+        - visit_type
+        - visit_mode
+        - status
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        provider_id:
+          type: string
+          format: uuid
+        provider_name:
+          type: string
+        specialty:
+          type: string
+        facility_name:
+          type: string
+        location:
+          type: string
+        slot_id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        visit_type:
+          type: string
+        visit_mode:
+          type: string
+        notes:
+          type: string
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        created_at:
+          type: string
+          format: date-time

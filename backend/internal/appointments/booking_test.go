@@ -61,3 +61,38 @@ func TestProfileAndSlotValidation(t *testing.T) {
 		t.Fatal("zero-duration slot accepted")
 	}
 }
+
+
+func TestBookingTransitionsAreActorAware(t *testing.T) {
+	tests := []struct {
+		name, actor, from, to string
+		allowed bool
+	}{
+		{"provider confirms request", "clinician", "requested", "confirmed", true},
+		{"provider admin confirms request", "provider_admin", "requested", "confirmed", true},
+		{"patient cannot confirm request", "patient", "requested", "confirmed", false},
+		{"patient cannot reject request", "patient", "requested", "rejected", false},
+		{"provider rejects request", "clinician", "requested", "rejected", true},
+		{"patient cancels request", "patient", "requested", "cancelled", true},
+		{"provider cancels request", "clinician", "requested", "cancelled", true},
+		{"patient cancels confirmed booking", "patient", "confirmed", "cancelled", true},
+		{"provider cancels confirmed booking", "clinician", "confirmed", "cancelled", true},
+		{"provider completes confirmed booking", "clinician", "confirmed", "completed", true},
+		{"patient cannot complete booking", "patient", "confirmed", "completed", false},
+		{"provider records no show", "clinician", "confirmed", "no_show", true},
+		{"patient cannot record no show", "patient", "confirmed", "no_show", false},
+		{"provider cannot reopen rejected booking", "clinician", "rejected", "confirmed", false},
+		{"patient cannot reopen cancelled booking", "patient", "cancelled", "confirmed", false},
+		{"provider cannot reopen completed booking", "clinician", "completed", "confirmed", false},
+		{"provider cannot reopen no show booking", "clinician", "no_show", "confirmed", false},
+		{"unknown actor is denied", "platform_admin", "requested", "cancelled", false},
+		{"unknown state is denied", "clinician", "unknown", "confirmed", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := CanTransitionForActor(tt.actor, tt.from, tt.to); got != tt.allowed {
+				t.Fatalf("CanTransitionForActor(%q,%q,%q)=%v want %v", tt.actor, tt.from, tt.to, got, tt.allowed)
+			}
+		})
+	}
+}

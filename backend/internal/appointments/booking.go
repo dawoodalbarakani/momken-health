@@ -66,6 +66,14 @@ type BookingInput struct {
 	Notes     string `json:"notes"`
 }
 
+const bookingSelect = `SELECT b.id::text,b.provider_id::text,p.display_name,p.specialty,p.facility_name,p.location,b.slot_id::text,s.starts_at,s.ends_at,b.visit_type,b.visit_mode,b.notes,b.status,b.created_at FROM momken.appointment_bookings b JOIN momken.provider_profiles p ON p.id=b.provider_id JOIN momken.provider_slots s ON s.id=b.slot_id WHERE b.id::text=$1`
+
+func scanBooking(row *sql.Row) (Booking, error) {
+	var v Booking
+	err := row.Scan(&v.ID, &v.ProviderID, &v.ProviderName, &v.Specialty, &v.FacilityName, &v.Location, &v.SlotID, &v.StartsAt, &v.EndsAt, &v.VisitType, &v.VisitMode, &v.Notes, &v.Status, &v.CreatedAt)
+	return v, err
+}
+
 type Store interface {
 	ListProviders(context.Context, string, string) ([]Provider, error)
 	GetProvider(context.Context, string) (Provider, error)
@@ -78,16 +86,25 @@ type Store interface {
 	BlockSlot(context.Context, string, string) (Slot, error)
 	CreateBooking(context.Context, string, BookingInput) (Booking, error)
 	ListBookings(context.Context, string, bool) ([]Booking, error)
-	TransitionBooking(context.Context, string, bool, string, string) (Booking, error)
+	TransitionBooking(context.Context, string, string, string, string) (Booking, error)
 }
 type SQLStore struct{ DB *sql.DB }
 
 func CanTransition(from, to string) bool {
-	switch from {
-	case "requested":
-		return to == "confirmed" || to == "rejected" || to == "cancelled"
-	case "confirmed":
-		return to == "completed" || to == "cancelled"
+	return CanTransitionForActor("clinician", from, to)
+}
+
+func CanTransitionForActor(actor, from, to string) bool {
+	switch actor {
+	case "patient":
+		return (from == "requested" || from == "confirmed") && to == "cancelled"
+	case "clinician", "provider_admin":
+		switch from {
+		case "requested":
+			return to == "confirmed" || to == "rejected" || to == "cancelled"
+		case "confirmed":
+			return to == "completed" || to == "cancelled" || to == "no_show"
+		}
 	}
 	return false
 }
@@ -260,8 +277,10 @@ func (s SQLStore) CreateBooking(ctx context.Context, patient string, in BookingI
 	if err != nil {
 		return v, err
 	}
-	v.StartsAt = slot.StartsAt
-	v.EndsAt = slot.EndsAt
+	v, err = scanBooking(tx.QueryRowContext(ctx, bookingSelect, v.ID))
+	if err != nil {
+		return Booking{}, err
+	}
 	return v, tx.Commit()
 }
 func (s SQLStore) ListBookings(ctx context.Context, uid string, clinician bool) ([]Booking, error) {
@@ -285,7 +304,7 @@ func (s SQLStore) ListBookings(ctx context.Context, uid string, clinician bool) 
 	}
 	return out, rows.Err()
 }
-func (s SQLStore) TransitionBooking(ctx context.Context, uid string, clinician bool, id, to string) (Booking, error) {
+func (s SQLStore) TransitionBooking(ctx context.Context, uid, actor, id, to string) (Booking, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Booking{}, err
@@ -293,20 +312,27 @@ func (s SQLStore) TransitionBooking(ctx context.Context, uid string, clinician b
 	defer tx.Rollback()
 	var v Booking
 	var from, slotID string
+	var endsAt time.Time
 	var query string
-	if clinician {
-		query = `SELECT b.status,b.slot_id::text FROM momken.appointment_bookings b JOIN momken.provider_profiles p ON p.id=b.provider_id WHERE b.id::text=$1 AND p.user_id=$2 FOR UPDATE OF b`
-	} else {
-		query = `SELECT status,slot_id::text FROM momken.appointment_bookings WHERE id::text=$1 AND patient_id=$2 FOR UPDATE`
+	switch actor {
+	case "clinician", "provider_admin":
+		query = `SELECT b.status,b.slot_id::text,s.ends_at FROM momken.appointment_bookings b JOIN momken.provider_profiles p ON p.id=b.provider_id JOIN momken.provider_slots s ON s.id=b.slot_id WHERE b.id::text=$1 AND p.user_id=$2 FOR UPDATE OF b`
+	case "patient":
+		query = `SELECT b.status,b.slot_id::text,s.ends_at FROM momken.appointment_bookings b JOIN momken.provider_slots s ON s.id=b.slot_id WHERE b.id::text=$1 AND b.patient_id=$2 FOR UPDATE OF b`
+	default:
+		return Booking{}, ErrInvalidTransition
 	}
-	err = tx.QueryRowContext(ctx, query, id, uid).Scan(&from, &slotID)
+	err = tx.QueryRowContext(ctx, query, id, uid).Scan(&from, &slotID, &endsAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, ErrNotFound
 	}
 	if err != nil {
 		return v, err
 	}
-	if !CanTransition(from, to) {
+	if !CanTransitionForActor(actor, from, to) {
+		return v, ErrInvalidTransition
+	}
+	if (to == "completed" || to == "no_show") && endsAt.After(time.Now().UTC()) {
 		return v, ErrInvalidTransition
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE momken.appointment_bookings SET status=$2,updated_at=now() WHERE id::text=$1`, id, to)
@@ -319,10 +345,18 @@ func (s SQLStore) TransitionBooking(ctx context.Context, uid string, clinician b
 			return v, err
 		}
 	}
-	if err = tx.Commit(); err != nil {
+	_, err = tx.ExecContext(ctx, `INSERT INTO momken.audit_events(actor_id,action,resource_type,resource_id) VALUES($1,$2,'appointment_booking',$3)`, uid, "appointment_booking.status_changed:"+from+"->"+to+":"+actor, id)
+	if err != nil {
 		return v, err
 	}
-	return Booking{ID: id, SlotID: slotID, Status: to}, nil
+	v, err = scanBooking(tx.QueryRowContext(ctx, bookingSelect, id))
+	if err != nil {
+		return Booking{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return Booking{}, err
+	}
+	return v, nil
 }
 
 // ListClinicianSlots returns the current provider's own slots, including booked

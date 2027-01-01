@@ -26,6 +26,9 @@ func TestAppointmentScheduleAndBookingLifecyclePostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	if err := database.ApplyMigrations(ctx, db); err != nil {
+		t.Fatalf("apply database migrations: %v", err)
+	}
 	stamp := time.Now().UnixNano() % 1_000_000_000_000
 	clinicianPhone := fmt.Sprintf("+999%012d", stamp)
 	patientPhone := fmt.Sprintf("+998%012d", stamp)
@@ -38,6 +41,7 @@ func TestAppointmentScheduleAndBookingLifecyclePostgres(t *testing.T) {
 	}
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM momken.appointment_bookings WHERE patient_id IN ($1::uuid,$2::uuid) OR provider_id IN (SELECT id FROM momken.provider_profiles WHERE user_id IN ($1::uuid,$2::uuid))`, clinicianID, patientID)
+		_, _ = db.ExecContext(ctx, `DELETE FROM momken.audit_events WHERE actor_id IN ($1::uuid,$2::uuid) AND resource_type='appointment_booking'`, clinicianID, patientID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM momken.users WHERE id IN ($1::uuid,$2::uuid)`, clinicianID, patientID)
 	}()
 	authStore := identity.Store{DB: db}
@@ -172,6 +176,9 @@ func TestAppointmentScheduleAndBookingLifecyclePostgres(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &booking); err != nil {
 		t.Fatal(err)
 	}
+	if booking.ProviderID == "" || booking.ProviderName == "" || booking.Specialty == "" || booking.FacilityName == "" || booking.Location == "" || booking.StartsAt.IsZero() || booking.EndsAt.IsZero() || booking.CreatedAt.IsZero() {
+		t.Fatalf("create booking response must satisfy the complete Booking contract: %+v", booking)
+	}
 	w = call(patientAPI, http.MethodPost, "/v1/patient/bookings", bookingBody, patientToken)
 	if w.Code != http.StatusConflict {
 		t.Fatalf("double booking must conflict, got %d %s", w.Code, w.Body.String())
@@ -193,18 +200,54 @@ func TestAppointmentScheduleAndBookingLifecyclePostgres(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"confirmed"`) {
 		t.Fatalf("confirm booking: %d %s", w.Code, w.Body.String())
 	}
+	var transitioned Booking
+	if err := json.Unmarshal(w.Body.Bytes(), &transitioned); err != nil { t.Fatal(err) }
+	if transitioned.ProviderID == "" || transitioned.ProviderName == "" || transitioned.Specialty == "" || transitioned.FacilityName == "" || transitioned.Location == "" || transitioned.StartsAt.IsZero() || transitioned.EndsAt.IsZero() || transitioned.CreatedAt.IsZero() {
+		t.Fatalf("transition response must satisfy the complete Booking contract: %+v", transitioned)
+	}
 	w = call(patientAPI, http.MethodGet, "/v1/patient/bookings", "", patientToken)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"confirmed"`) {
 		t.Fatalf("patient booking history: %d %s", w.Code, w.Body.String())
 	}
 	w = call(clinicianAPI, http.MethodPatch, "/v1/clinician/bookings/"+booking.ID, `{"status":"completed"}`, clinicianToken)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"completed"`) {
-		t.Fatalf("complete booking: %d %s", w.Code, w.Body.String())
+	if w.Code != http.StatusConflict {
+		t.Fatalf("booking cannot be completed before its scheduled end: %d %s", w.Code, w.Body.String())
 	}
+	if _, err := db.ExecContext(ctx, `UPDATE momken.provider_slots SET starts_at=now()-interval '1 hour',ends_at=now()-interval '30 minutes' WHERE id=$1::uuid`, bookable.ID); err != nil {
+		t.Fatal(err)
+	}
+	w = call(clinicianAPI, http.MethodPatch, "/v1/clinician/bookings/"+booking.ID, `{"status":"completed"}`, clinicianToken)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"completed"`) {
+		t.Fatalf("complete ended booking: %d %s", w.Code, w.Body.String())
+	}
+	var auditCount int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM momken.audit_events WHERE actor_id=$1::uuid AND resource_type='appointment_booking' AND resource_id=$2`, clinicianID, booking.ID).Scan(&auditCount); err != nil { t.Fatal(err) }
+	if auditCount != 2 { t.Fatalf("expected atomic audit entries for confirmation and completion, got %d", auditCount) }
 	w = call(patientAPI, http.MethodPost, "/v1/patient/bookings", fmt.Sprintf(`{"slot_id":%q,"visit_type":"consultation","visit_mode":"in-person"}`, editable.ID), patientToken)
 	if w.Code != http.StatusConflict {
 		t.Fatalf("blocked slot must not be bookable, got %d %s", w.Code, w.Body.String())
 	}
+
+	noShowSlot := create(time.Now().UTC().Add(3 * time.Hour))
+	noShowBody := fmt.Sprintf(`{"slot_id":%q,"visit_type":"consultation","visit_mode":"in-person"}`, noShowSlot.ID)
+	w = call(patientAPI, http.MethodPost, "/v1/patient/bookings", noShowBody, patientToken)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("request no-show fixture booking: %d %s", w.Code, w.Body.String())
+	}
+	var noShowBooking Booking
+	if err := json.Unmarshal(w.Body.Bytes(), &noShowBooking); err != nil { t.Fatal(err) }
+	w = call(clinicianAPI, http.MethodPatch, "/v1/clinician/bookings/"+noShowBooking.ID, `{"status":"confirmed"}`, clinicianToken)
+	if w.Code != http.StatusOK { t.Fatalf("confirm no-show fixture booking: %d %s", w.Code, w.Body.String()) }
+	w = call(clinicianAPI, http.MethodPatch, "/v1/clinician/bookings/"+noShowBooking.ID, `{"status":"no_show"}`, clinicianToken)
+	if w.Code != http.StatusConflict { t.Fatalf("cannot mark no-show before slot end: %d %s", w.Code, w.Body.String()) }
+	if _, err := db.ExecContext(ctx, `UPDATE momken.provider_slots SET starts_at=now()-interval '1 hour',ends_at=now()-interval '30 minutes' WHERE id=$1::uuid`, noShowSlot.ID); err != nil { t.Fatal(err) }
+	w = call(clinicianAPI, http.MethodPatch, "/v1/clinician/bookings/"+noShowBooking.ID, `{"status":"no_show"}`, clinicianToken)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"no_show"`) { t.Fatalf("record no-show: %d %s", w.Code, w.Body.String()) }
+	var slotStatus string
+	if err := db.QueryRowContext(ctx, `SELECT status FROM momken.provider_slots WHERE id=$1::uuid`, noShowSlot.ID).Scan(&slotStatus); err != nil { t.Fatal(err) }
+	if slotStatus != "booked" { t.Fatalf("no-show must retain historical booked slot, got %q", slotStatus) }
+	w = call(patientAPI, http.MethodPatch, "/v1/patient/bookings/"+noShowBooking.ID+"/status", `{"status":"cancelled"}`, patientToken)
+	if w.Code != http.StatusConflict { t.Fatalf("terminal no-show booking cannot be reopened or cancelled: %d %s", w.Code, w.Body.String()) }
 }
 
 func identityRolePresent(roles []string, role string) bool {
