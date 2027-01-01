@@ -551,17 +551,34 @@ func (h AdminHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, `{"error":"source_verification_required"}`, 422)
 			return
 		}
-		res, err := h.DB.ExecContext(r.Context(), `UPDATE momken.drug_reference_sources SET active=TRUE,verification_evidence_url=$3,verification_notes=$4,reviewed_by=$2,reviewed_at=now(),last_checked_at=now() WHERE id=$1::uuid AND trust_level IN ('national_regulator','government','recognized_reference')`, id, user.ID, approval.EvidenceURL, approval.Notes)
+		tx, err := h.DB.BeginTx(r.Context(), nil)
 		if err != nil {
 			http.Error(w, `{"error":"source_approval_failed"}`, 500)
 			return
 		}
-		n, _ := res.RowsAffected()
+		defer tx.Rollback()
+		res, err := tx.ExecContext(r.Context(), `UPDATE momken.drug_reference_sources SET active=TRUE,verification_evidence_url=$3,verification_notes=$4,reviewed_by=$2,reviewed_at=now(),last_checked_at=now() WHERE id=$1::uuid AND trust_level IN ('national_regulator','government','recognized_reference')`, id, user.ID, approval.EvidenceURL, approval.Notes)
+		if err != nil {
+			http.Error(w, `{"error":"source_approval_failed"}`, 500)
+			return
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			http.Error(w, `{"error":"source_approval_failed"}`, 500)
+			return
+		}
 		if n == 0 {
 			http.Error(w, `{"error":"source_not_found"}`, 404)
 			return
 		}
-		_, _ = h.DB.ExecContext(r.Context(), `INSERT INTO momken.audit_events(actor_id,action,resource_type,resource_id) VALUES($1::uuid,'drug_source_activated','drug_reference_source',$2)`, user.ID, id)
+		if _, err = tx.ExecContext(r.Context(), `INSERT INTO momken.audit_events(actor_id,action,resource_type,resource_id) VALUES($1::uuid,'drug_source_activated','drug_reference_source',$2)`, user.ID, id); err != nil {
+			http.Error(w, `{"error":"source_approval_failed"}`, 500)
+			return
+		}
+		if err = tx.Commit(); err != nil {
+			http.Error(w, `{"error":"source_approval_failed"}`, 500)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]string{"id": id, "status": "approved_active"})
 	default:
 		http.Error(w, `{"error":"not_found"}`, 404)
