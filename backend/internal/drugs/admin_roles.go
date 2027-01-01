@@ -20,7 +20,7 @@ func parseAdminRoles(body []byte) ([]string, error) {
 	var in struct {
 		Roles []string `json:"roles"`
 	}
-	if err := json.Unmarshal(body, &in); err != nil || in.Roles == nil {
+	if err := strictAdminDecode(body, &in); err != nil || in.Roles == nil {
 		return nil, errors.New("roles must be an array")
 	}
 	if len(in.Roles) == 0 || len(in.Roles) > len(allowedAdminRoles) {
@@ -120,7 +120,7 @@ func (h AdminHandler) updateUserRoles(w http.ResponseWriter, r *http.Request, id
 		http.Error(w, `{"error":"user_not_found"}`, 404)
 		return
 	}
-	if actor.ID == id && !sameAdminRoles(current, roles) {
+	if strings.EqualFold(actor.ID, id) && !sameAdminRoles(current, roles) {
 		http.Error(w, `{"error":"cannot_change_own_roles"}`, 409)
 		return
 	}
@@ -154,4 +154,17 @@ func (h AdminHandler) updateUserRoles(w http.ResponseWriter, r *http.Request, id
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "roles": roles})
+}
+
+func parseAdminUserStatus(body []byte) (string, error) {
+	var in struct {
+		Status string `json:"status"`
+	}
+	if err := strictAdminDecode(body, &in); err != nil {
+		return "", err
+	}
+	if in.Status != "active" && in.Status != "suspended" {
+		return "", errors.New("invalid user status")
+	}
+	return in.Status, nil
 }

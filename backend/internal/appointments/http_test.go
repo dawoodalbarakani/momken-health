@@ -3,6 +3,7 @@ package appointments
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -60,7 +61,8 @@ func TestClinicianCanListOwnScheduleIncludingBlockedSlots(t *testing.T) {
 
 func TestClinicianCanUpdateOwnAvailableSlot(t *testing.T) {
 	store := &availabilityTestStore{}
-	body := `{"starts_at":"2027-01-01T10:00:00Z","ends_at":"2027-01-01T10:30:00Z","visit_modes":"in-person"}`
+	start := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
+	body := fmt.Sprintf(`{"starts_at":%q,"ends_at":%q,"visit_modes":"in-person"}`, start.Format(time.RFC3339), start.Add(30*time.Minute).Format(time.RFC3339))
 	r := clinicianRequest(http.MethodPut, "/v1/clinician/availability/slot-1", body)
 	w := httptest.NewRecorder()
 	Handler{Store: store}.ServeHTTP(w, r)
