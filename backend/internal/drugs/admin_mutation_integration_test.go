@@ -2,7 +2,6 @@ package drugs
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -110,4 +109,3 @@ func TestAdminUserStatusAndAuditAreAtomicPostgres(t *testing.T) {
 	}
 }
 
-var _ *sql.DB
