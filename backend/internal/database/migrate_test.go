@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -41,6 +42,14 @@ func TestApplyMigrationsIsIdempotent(t *testing.T) {
 	}
 	if !exists {
 		t.Fatal("momken.audit_events table was not created")
+	}
+
+	var journalPrivateDefault string
+	if err := db.QueryRowContext(ctx, "SELECT column_default FROM information_schema.columns WHERE table_schema = 'momken' AND table_name = 'patient_journal_entries' AND column_name = 'is_private'").Scan(&journalPrivateDefault); err != nil {
+		t.Fatalf("read journal privacy default: %v", err)
+	}
+	if !strings.Contains(strings.ToLower(journalPrivateDefault), "true") {
+		t.Fatalf("journal is_private default must be true, got %q", journalPrivateDefault)
 	}
 	for _, table := range []string{"users", "otp_challenges", "sessions", "user_roles", "patient_sync_consents", "patient_encrypted_sync_snapshots", "patient_sync_idempotency"} {
 		var present bool

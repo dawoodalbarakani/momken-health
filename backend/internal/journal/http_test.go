@@ -116,3 +116,27 @@ func TestJournalNoteLengthIsBounded(t *testing.T) {
 		t.Fatalf("expected note_too_long, got %v", err)
 	}
 }
+
+func TestCreateJournalDefaultsToPrivate(t *testing.T) {
+	store := &fakeStore{}
+	rr := httptest.NewRecorder()
+	Handler{Store: store}.ServeHTTP(rr, patientRequest(http.MethodPost, "{\"category\":\"personal\",\"title\":\"Private by default\"}"))
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
+	}
+	if !store.created.IsPrivate {
+		t.Fatalf("omitted is_private must default to private: %+v", store.created)
+	}
+}
+
+func TestCreateJournalCanBeExplicitlyShared(t *testing.T) {
+	store := &fakeStore{}
+	rr := httptest.NewRecorder()
+	Handler{Store: store}.ServeHTTP(rr, patientRequest(http.MethodPost, "{\"category\":\"personal\",\"title\":\"Shared by choice\",\"is_private\":false}"))
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
+	}
+	if store.created.IsPrivate {
+		t.Fatalf("explicit is_private=false must remain shareable: %+v", store.created)
+	}
+}

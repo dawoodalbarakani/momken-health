@@ -122,11 +122,13 @@ Migration 000019 expands Sync Vault scopes to include `profile`, `medical_record
 
 These are source-backed findings, not a completed penetration test.
 
-### 5.1 Journal privacy default is not private
+### 5.1 Journal privacy default — approved and implemented
 
-Migration 000016 defines `is_private BOOLEAN NOT NULL DEFAULT false`. The Go `Entry.IsPrivate` field is a bool whose omitted JSON value is false, and `SQLStore.Create` persists that value. When `is_private=false`, the same transaction creates an activity event containing the journal title and category. This conflicts with the Phase 1 discovery invariant that journal entries are private by default.
+The approved product policy is **private by default**. The API initializes omitted is_private to true; an entry is shared only when the patient explicitly sends is_private: false. The SQL store creates an activity timeline event only for explicitly shared entries.
 
-**Required decision:** confirm whether journal entries must default to private. If yes, align the database default, API defaulting/validation, Android client behavior and tests; avoid writing private entry titles into activity summaries.
+Migration 000020 changes the database default to true, converts legacy false values to private because the old default makes explicit consent indistinguishable, and removes derived journal_entry activity events that contain journal titles. The migration down file reverts only the schema default; it intentionally does not restore legacy visibility or deleted timeline rows.
+
+Regression tests cover omitted is_private and explicit false. The database migration integration test verifies the new column default. The Android feature inventory inspected for this change contains no journal creation client or journal screen; therefore no Android journal payload code was changed. When that feature is added, it must omit sharing by default and expose a deliberate opt-in.
 
 ### 5.2 Booking transitions are not actor-specific
 
@@ -168,7 +170,7 @@ The audit table permits nullable actor IDs and does not declare an actor FK or a
 
 | Decision | Current evidence | Gate before implementation |
 |---|---|---|
-| Journal privacy default and activity visibility | Database/API default false; non-private creation writes title to activity timeline | Product privacy approval |
+| Journal privacy default and activity visibility | Approved: private by default; explicit is_private: false only for sharing; migration 000020 protects legacy entries and removes derived journal timeline events | Implemented on fix/journal-private-by-default; pending CI and review |
 | Sync Vault revoke vs delete/expiry | Revocation leaves snapshot; separate DELETE exists | Product/privacy approval and retention policy |
 | Caregiver access | Role exists; relationship model/routes absent | Product scope and grant model |
 | Provider-admin scope | Same router gate as clinician; self-scoped store operations | Product/authorization policy |
@@ -182,7 +184,11 @@ The audit table permits nullable actor IDs and does not declare an actor FK or a
 1. Approve or revise the policy decisions in Section 6.
 2. Convert the route matrix into table-driven authorization tests, including negative cross-patient and cross-provider cases.
 3. Define actor-specific booking transitions.
-4. Align journal privacy defaults and activity visibility with the approved privacy policy.
+4. Journal privacy policy is approved and implemented on fix/journal-private-by-default; verify CI and review before merge.
 5. Add an explicit caregiver relationship model only if caregiver access is approved.
 6. Complete data export, deletion, replica and backup-expiry semantics before implementing destructive lifecycle operations.
 7. Expand OpenAPI contracts only after the active route inventory and authorization rules are stable.
+
+## Decision update — Journal privacy
+
+The journal privacy decision is approved: entries are private by default, and titles enter the activity timeline only after an explicit sharing choice. See ADR-006 and migration 000020. Historical rows created under the old implicit-public default are treated as private; their derived journal activity events are removed because the old schema cannot prove an explicit opt-in.

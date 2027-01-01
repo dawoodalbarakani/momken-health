@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/dawoodalbarakani/momken-health/backend/internal/identity"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -24,10 +26,42 @@ func TestDemoAgentAdminReadsAreLimitedToSyntheticData(t *testing.T) {
 	}
 	defer db.Close()
 
+	testContext := context.Background()
 	var demoUserID string
-	if err := db.QueryRowContext(context.Background(), `SELECT id::text FROM momken.users WHERE phone_e164='+967700000001'`).Scan(&demoUserID); err != nil {
-		t.Fatal("development demo account is not seeded")
+	err = db.QueryRowContext(testContext, `SELECT id::text FROM momken.users WHERE phone_e164='+967700000001'`).Scan(&demoUserID)
+	createdDemoUser := false
+	if err == sql.ErrNoRows {
+		if err := db.QueryRowContext(testContext, `INSERT INTO momken.users(phone_e164) VALUES('+967700000001') RETURNING id::text`).Scan(&demoUserID); err != nil {
+			t.Fatal("create synthetic demo fixture:", err)
+		}
+		createdDemoUser = true
+	} else if err != nil {
+		t.Fatal("read synthetic demo fixture:", err)
 	}
+	if createdDemoUser {
+		defer func() {
+			_, _ = db.ExecContext(testContext, `DELETE FROM momken.users WHERE id=$1::uuid`, demoUserID)
+		}()
+	}
+
+	// A non-synthetic patient and audit event make the isolation assertions meaningful
+	// even when CI starts from an otherwise empty database.
+	nonDemoPhone := fmt.Sprintf("+9677%08d", time.Now().UnixNano()%100_000_000)
+	var nonDemoUserID string
+	if err := db.QueryRowContext(testContext, `INSERT INTO momken.users(phone_e164) VALUES($1) RETURNING id::text`, nonDemoPhone).Scan(&nonDemoUserID); err != nil {
+		t.Fatal("create non-demo fixture:", err)
+	}
+	defer func() {
+		_, _ = db.ExecContext(testContext, `DELETE FROM momken.audit_events WHERE actor_id=$1::uuid`, nonDemoUserID)
+		_, _ = db.ExecContext(testContext, `DELETE FROM momken.users WHERE id=$1::uuid`, nonDemoUserID)
+	}()
+	if _, err := db.ExecContext(testContext, `INSERT INTO momken.patient_profiles(user_id, full_name) VALUES($1::uuid, 'Non-demo patient')`, nonDemoUserID); err != nil {
+		t.Fatal("create non-demo patient profile:", err)
+	}
+	if _, err := db.ExecContext(testContext, `INSERT INTO momken.audit_events(actor_id, action, resource_type, resource_id) VALUES($1::uuid, 'test_non_demo', 'patient', 'non-demo-fixture')`, nonDemoUserID); err != nil {
+		t.Fatal("create non-demo audit fixture:", err)
+	}
+
 	ctx := identity.WithAuthenticatedUser(context.Background(), identity.AuthenticatedUser{
 		ID: demoUserID, Roles: []string{"demo_agent", "patient"},
 	})

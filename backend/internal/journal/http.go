@@ -144,7 +144,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		defer r.Body.Close()
 		decoder := json.NewDecoder(r.Body)
 		decoder.DisallowUnknownFields()
-		var e Entry
+		e := Entry{IsPrivate: true}
 		if err := decoder.Decode(&e); err != nil {
 			respond(w, 400, map[string]string{"error": "invalid_journal_entry"})
 			return
