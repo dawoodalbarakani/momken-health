@@ -119,7 +119,7 @@ func (h AdminHandler) updateUserRoles(w http.ResponseWriter, r *http.Request, id
 		http.Error(w, `{"error":"user_not_found"}`, 404)
 		return
 	}
-	if actor.ID == id && !sameAdminRoles(current, roles) {
+	if strings.EqualFold(actor.ID, id) && !sameAdminRoles(current, roles) {
 		http.Error(w, `{"error":"cannot_change_own_roles"}`, 409)
 		return
 	}
