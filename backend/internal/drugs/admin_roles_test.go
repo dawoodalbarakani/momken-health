@@ -40,3 +40,22 @@ func TestParseAdminRolesRejectsUnknownFieldsAndTrailingJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestParseAdminUserStatusAcceptsOnlySupportedStatus(t *testing.T) {
+	for _, status := range []string{"active", "suspended"} {
+		got, err := parseAdminUserStatus([]byte(`{"status":"`+status+`"}`))
+		if err != nil || got != status {
+			t.Fatalf("status %q: got=%q err=%v", status, got, err)
+		}
+	}
+	for _, body := range []string{
+		`{"status":"deleted"}`,
+		`{"status":"suspended","role":"platform_admin"}`,
+		`{"status":"suspended"} {"status":"active"}`,
+		`{"status":"suspended"} trailing`,
+	} {
+		if _, err := parseAdminUserStatus([]byte(body)); err == nil {
+			t.Errorf("expected rejection for %s", body)
+		}
+	}
+}
