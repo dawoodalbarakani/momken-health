@@ -26,6 +26,9 @@ func TestAppointmentScheduleAndBookingLifecyclePostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	if err := database.ApplyMigrations(ctx, db); err != nil {
+		t.Fatalf("apply database migrations: %v", err)
+	}
 	stamp := time.Now().UnixNano() % 1_000_000_000_000
 	clinicianPhone := fmt.Sprintf("+999%012d", stamp)
 	patientPhone := fmt.Sprintf("+998%012d", stamp)
