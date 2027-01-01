@@ -38,6 +38,7 @@ func TestAppointmentScheduleAndBookingLifecyclePostgres(t *testing.T) {
 	}
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM momken.appointment_bookings WHERE patient_id IN ($1::uuid,$2::uuid) OR provider_id IN (SELECT id FROM momken.provider_profiles WHERE user_id IN ($1::uuid,$2::uuid))`, clinicianID, patientID)
+		_, _ = db.ExecContext(ctx, `DELETE FROM momken.audit_events WHERE actor_id IN ($1::uuid,$2::uuid) AND resource_type='appointment_booking'`, clinicianID, patientID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM momken.users WHERE id IN ($1::uuid,$2::uuid)`, clinicianID, patientID)
 	}()
 	authStore := identity.Store{DB: db}
