@@ -12,7 +12,7 @@ data class JournalEntry(
     val note: String,
     val moodScore: Int?,
     val energyScore: Int?,
-    val isPrivate: Boolean,
+    val isPrivate: Boolean = true,
     val occurredAt: String,
     val createdAt: String
 )
@@ -24,12 +24,12 @@ class JournalRepository {
             ?: error("التخزين الصحي المحلي غير مهيأ")
     }
 
-    suspend fun createMoodEntry(token: String, title: String, mood: Int, energy: Int, note: String, isPrivate: Boolean): JournalEntry = withContext(Dispatchers.IO) {
+    suspend fun createMoodEntry(token: String, title: String, mood: Int, energy: Int, note: String, isPrivate: Boolean = true): JournalEntry = withContext(Dispatchers.IO) {
         require(mood in 1..5 && energy in 1..5)
         save(JournalEntry(UUID.randomUUID().toString(), "mood", title.trim(), note.trim(), mood, energy, isPrivate, Instant.now().toString(), Instant.now().toString()))
     }
 
-    suspend fun createNoteEntry(token: String, title: String, note: String, isPrivate: Boolean): JournalEntry = withContext(Dispatchers.IO) {
+    suspend fun createNoteEntry(token: String, title: String, note: String, isPrivate: Boolean = true): JournalEntry = withContext(Dispatchers.IO) {
         require(title.isNotBlank())
         save(JournalEntry(UUID.randomUUID().toString(), "personal", title.trim(), note.trim(), null, null, isPrivate, Instant.now().toString(), Instant.now().toString()))
     }
