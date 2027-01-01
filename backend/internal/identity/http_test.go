@@ -98,4 +98,31 @@ func TestAuthHandlerRejectsUnknownJSONFields(t *testing.T) {
 	}
 }
 
+
+func TestAuthHandlerRejectsTrailingJSONValue(t *testing.T) {
+	f := &fakeAuth{}
+	r := httptest.NewRequest(http.MethodPost, "/v1/auth/otp/request", strings.NewReader(`{"phone":"+967771234567"} {"phone":"+967771234568"}`))
+	w := httptest.NewRecorder()
+	HTTPHandler{f}.ServeHTTP(w, r)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	if f.requestedPhone != "" {
+		t.Fatalf("service called with phone %q despite trailing JSON", f.requestedPhone)
+	}
+}
+
+func TestAuthHandlerRejectsTrailingNonJSONData(t *testing.T) {
+	f := &fakeAuth{}
+	r := httptest.NewRequest(http.MethodPost, "/v1/auth/otp/request", strings.NewReader(`{"phone":"+967771234567"} trailing`))
+	w := httptest.NewRecorder()
+	HTTPHandler{f}.ServeHTTP(w, r)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	if f.requestedPhone != "" {
+		t.Fatalf("service called with phone %q despite trailing data", f.requestedPhone)
+	}
+}
+
 var _ = errors.New
