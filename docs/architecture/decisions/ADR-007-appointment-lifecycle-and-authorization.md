@@ -1,6 +1,6 @@
 # ADR-007: Appointment Lifecycle and Actor Authorization
 
-- **Status:** Proposed — product policy decisions remain open.
+- **Status:** Accepted — lifecycle and actor matrix approved on 2027-01-01; remaining policy details are explicitly open.
 - **Date:** 2027-01-01
 - **Scope:** Go appointments module, PostgreSQL appointment schema, patient and clinician API.
 - **Depends on:** ADR-001 (modular monolith), ADR-004 (contract-first API), and the Phase 1 authorization baseline.
@@ -113,7 +113,9 @@ This graph is a proposal, not an approved product policy. In particular, the can
 
 ## Audit, idempotency, and notifications
 
-Before production lifecycle expansion:
+The implementation records accepted transitions in the existing append-only audit table in the same transaction as the state change. The action records previous state, next state, and actor role; the actor user ID and booking ID are stored in their dedicated columns. No clinical note or free-text payload is copied.
+
+Remaining requirements before broader production lifecycle expansion:
 
 - Record each accepted transition as an append-only event with booking ID, actor user ID, actor role, previous state, new state, server timestamp, and a bounded reason code where policy requires one.
 - Do not copy free-text clinical notes or sensitive clinical payloads into audit metadata.
@@ -164,4 +166,9 @@ No cancellation deadline, grace period, refund rule, notification channel, or re
 - No automated clinical decision-making.
 - No billing, payment, refund, or insurance workflow.
 - No notification provider selection.
-- No implementation of the proposed policy until the open product decisions are approved.
+- No implementation of unresolved cancellation, rescheduling, notification, or administrative policies until they are approved.
+
+
+## Approval and implementation note (2027-01-01)
+
+The approved lifecycle is enforced in the Go domain/store and PostgreSQL status constraint. The `no_show` status is terminal and retains its historical slot association. Both `completed` and `no_show` are rejected until the scheduled slot end. The current implementation does not apply a non-zero no-show grace period; this remains an explicit follow-up decision.
