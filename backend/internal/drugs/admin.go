@@ -45,7 +45,7 @@ type sourceApproval struct {
 
 func parseSourceApproval(body []byte) (sourceApproval, error) {
 	var in sourceApproval
-	if err := json.Unmarshal(body, &in); err != nil {
+	if err := strictAdminDecode(body, &in); err != nil {
 		return in, errors.New("invalid source approval payload")
 	}
 	in.EvidenceURL = strings.TrimSpace(in.EvidenceURL)
@@ -98,6 +98,9 @@ func parseImportSubmission(body []byte) (importSubmission, string, error) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&payload); err != nil {
 		return in, "", fmt.Errorf("invalid payload: %w", err)
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return in, "", errors.New("payload must contain exactly one JSON value")
 	}
 	if err := ValidateImportPayload(payload); err != nil {
 		return in, "", err
