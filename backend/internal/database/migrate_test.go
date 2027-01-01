@@ -45,7 +45,7 @@ func TestApplyMigrationsIsIdempotent(t *testing.T) {
 	}
 
 	var journalPrivateDefault string
-	if err := db.QueryRowContext(ctx, """SELECT column_default FROM information_schema.columns WHERE table_schema = 'momken' AND table_name = 'patient_journal_entries' AND column_name = 'is_private'""").Scan(&journalPrivateDefault); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT column_default FROM information_schema.columns WHERE table_schema = 'momken' AND table_name = 'patient_journal_entries' AND column_name = 'is_private'").Scan(&journalPrivateDefault); err != nil {
 		t.Fatalf("read journal privacy default: %v", err)
 	}
 	if !strings.Contains(strings.ToLower(journalPrivateDefault), "true") {
