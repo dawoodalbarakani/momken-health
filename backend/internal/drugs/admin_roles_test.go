@@ -1,6 +1,9 @@
 package drugs
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseAdminRolesAcceptsKnownRolesAndSorts(t *testing.T) {
 	got, err := parseAdminRoles([]byte(`{"roles":["platform_admin","patient"]}`))
@@ -56,6 +59,19 @@ func TestParseAdminUserStatusAcceptsOnlySupportedStatus(t *testing.T) {
 	} {
 		if _, err := parseAdminUserStatus([]byte(body)); err == nil {
 			t.Errorf("expected rejection for %s", body)
+		}
+	}
+}
+
+func TestParseSourceApprovalRejectsUnknownAndTrailingData(t *testing.T) {
+	valid := `{"evidence_url":"https://example.org/source","verification_notes":"Verified against the official regulator publication and checked the source metadata."}`
+	for _, body := range []string{
+		strings.Replace(valid, `}`, `,"active":true}`, 1),
+		valid + ` {"evidence_url":"https://evil.example"}`,
+		valid + ` trailing`,
+	} {
+		if _, err := parseSourceApproval([]byte(body)); err == nil {
+			t.Errorf("expected strict source approval rejection for %s", body)
 		}
 	}
 }
