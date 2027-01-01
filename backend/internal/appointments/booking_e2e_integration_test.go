@@ -173,6 +173,9 @@ func TestAppointmentScheduleAndBookingLifecyclePostgres(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &booking); err != nil {
 		t.Fatal(err)
 	}
+	if booking.ProviderID == "" || booking.ProviderName == "" || booking.Specialty == "" || booking.FacilityName == "" || booking.Location == "" || booking.StartsAt.IsZero() || booking.EndsAt.IsZero() || booking.CreatedAt.IsZero() {
+		t.Fatalf("create booking response must satisfy the complete Booking contract: %+v", booking)
+	}
 	w = call(patientAPI, http.MethodPost, "/v1/patient/bookings", bookingBody, patientToken)
 	if w.Code != http.StatusConflict {
 		t.Fatalf("double booking must conflict, got %d %s", w.Code, w.Body.String())
@@ -193,6 +196,11 @@ func TestAppointmentScheduleAndBookingLifecyclePostgres(t *testing.T) {
 	w = call(clinicianAPI, http.MethodPatch, "/v1/clinician/bookings/"+booking.ID, `{"status":"confirmed"}`, clinicianToken)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"confirmed"`) {
 		t.Fatalf("confirm booking: %d %s", w.Code, w.Body.String())
+	}
+	var transitioned Booking
+	if err := json.Unmarshal(w.Body.Bytes(), &transitioned); err != nil { t.Fatal(err) }
+	if transitioned.ProviderID == "" || transitioned.ProviderName == "" || transitioned.Specialty == "" || transitioned.FacilityName == "" || transitioned.Location == "" || transitioned.StartsAt.IsZero() || transitioned.EndsAt.IsZero() || transitioned.CreatedAt.IsZero() {
+		t.Fatalf("transition response must satisfy the complete Booking contract: %+v", transitioned)
 	}
 	w = call(patientAPI, http.MethodGet, "/v1/patient/bookings", "", patientToken)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"confirmed"`) {
