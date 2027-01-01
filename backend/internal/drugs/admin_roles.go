@@ -1,6 +1,7 @@
 package drugs
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
