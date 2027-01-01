@@ -528,7 +528,17 @@ private fun ProviderManagementWorkflow(language: String, token: String) {
                         Button(enabled=!saving,onClick={saving=true;scope.launch { runCatching { repo.updateClinicianBooking(token,booking.id,"confirmed") }.onSuccess { load();feedback(true,label("تم تأكيد الموعد.","Appointment confirmed.",language)) }.onFailure { error=it.message?:"booking_update_failed" };saving=false }},modifier=Modifier.weight(1f)) { Text(label("تأكيد","Confirm",language)) }
                         OutlinedButton(enabled=!saving,onClick={saving=true;scope.launch { runCatching { repo.updateClinicianBooking(token,booking.id,"rejected") }.onSuccess { load();feedback(true,label("تم رفض الطلب.","Request declined.",language)) }.onFailure { error=it.message?:"booking_update_failed" };saving=false }},modifier=Modifier.weight(1f)) { Text(label("رفض","Decline",language)) }
                     }
-                    if(booking.status=="confirmed") OutlinedButton(enabled=!saving,onClick={saving=true;scope.launch { runCatching { repo.updateClinicianBooking(token,booking.id,"completed") }.onSuccess { load();feedback(true,label("تم إكمال الموعد.","Appointment completed.",language)) }.onFailure { error=it.message?:"booking_update_failed" };saving=false }},modifier=Modifier.fillMaxWidth()) { Text(label("تسجيل الزيارة كمكتملة","Mark visit completed",language)) }
+                    if(booking.status=="confirmed") {
+                        OutlinedButton(enabled=!saving,onClick={saving=true;scope.launch { runCatching { repo.updateClinicianBooking(token,booking.id,"cancelled") }.onSuccess { load();feedback(true,label("تم إلغاء الموعد.","Appointment cancelled.",language)) }.onFailure { error=it.message?:"booking_update_failed" };saving=false }},modifier=Modifier.fillMaxWidth()) { Text(label("إلغاء الموعد","Cancel appointment",language)) }
+                        if (canRecordAppointmentOutcome(booking.status, booking.endsAt)) {
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(enabled=!saving,onClick={saving=true;scope.launch { runCatching { repo.updateClinicianBooking(token,booking.id,"completed") }.onSuccess { load();feedback(true,label("تم إكمال الموعد.","Appointment completed.",language)) }.onFailure { error=it.message?:"booking_update_failed" };saving=false }},modifier=Modifier.weight(1f)) { Text(label("مكتمل","Completed",language)) }
+                                OutlinedButton(enabled=!saving,onClick={saving=true;scope.launch { runCatching { repo.updateClinicianBooking(token,booking.id,"no_show") }.onSuccess { load();feedback(true,label("تم تسجيل عدم الحضور.","Patient marked as no-show.",language)) }.onFailure { error=it.message?:"booking_update_failed" };saving=false }},modifier=Modifier.weight(1f)) { Text(label("لم يحضر","No-show",language)) }
+                            }
+                        } else {
+                            Text(label("يمكن تسجيل الإكمال أو عدم الحضور بعد انتهاء الموعد.","Completion or no-show can be recorded after the appointment ends.",language),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
+                        }
+                    }
                 }
             }
         }
@@ -693,6 +703,7 @@ private fun bookingStatusLabel(status: String, language: String): String = when(
     "rejected" -> label("مرفوض", "Declined", language)
     "cancelled" -> label("ملغى", "Cancelled", language)
     "completed" -> label("مكتمل", "Completed", language)
+    "no_show" -> label("لم يحضر المريض", "Patient did not attend", language)
     else -> status
 }
 
