@@ -75,3 +75,16 @@ func TestParseSourceApprovalRejectsUnknownAndTrailingData(t *testing.T) {
 		}
 	}
 }
+
+func TestParseImportSubmissionRejectsUnknownAndTrailingData(t *testing.T) {
+	valid := `{"source_id":"11111111-1111-4111-8111-111111111111","country_code":"YE","source_version":"2027-01","payload":{"products":[{"brand_name":"A","generic_name":"B","dosage_form":"tablet","route":"oral","strength":"10 mg","strength_normalized":"10mg","source_reference":"https://example.org/a","ingredients":[{"name":"B","amount":"10 mg"}],"packages":[]}]}}`
+	for _, body := range []string{
+		strings.Replace(valid, `,"country_code"`, `,"unexpected":true,"country_code"`, 1),
+		valid + ` {"source_id":"22222222-2222-4222-8222-222222222222"}`,
+		valid + ` trailing`,
+	} {
+		if _, _, err := parseImportSubmission([]byte(body)); err == nil {
+			t.Errorf("expected strict import submission rejection for %s", body)
+		}
+	}
+}
