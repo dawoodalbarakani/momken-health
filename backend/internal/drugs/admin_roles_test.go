@@ -28,3 +28,15 @@ func TestSameAdminRolesIgnoresOrder(t *testing.T) {
 		t.Fatal("different roles must not match")
 	}
 }
+
+func TestParseAdminRolesRejectsUnknownFieldsAndTrailingJSON(t *testing.T) {
+	for _, body := range []string{
+		`{"roles":["patient"],"is_admin":true}`,
+		`{"roles":["patient"]} {"roles":["platform_admin"]}`,
+		`{"roles":["patient"]} trailing`,
+	} {
+		if _, err := parseAdminRoles([]byte(body)); err == nil {
+			t.Errorf("expected strict parser to reject %s", body)
+		}
+	}
+}
