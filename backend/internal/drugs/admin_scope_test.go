@@ -52,6 +52,7 @@ func TestDemoAgentAdminReadsAreLimitedToSyntheticData(t *testing.T) {
 		t.Fatal("create non-demo fixture:", err)
 	}
 	defer func() {
+		_, _ = db.ExecContext(testContext, `DELETE FROM momken.audit_events WHERE actor_id=$1::uuid`, nonDemoUserID)
 		_, _ = db.ExecContext(testContext, `DELETE FROM momken.users WHERE id=$1::uuid`, nonDemoUserID)
 	}()
 	if _, err := db.ExecContext(testContext, `INSERT INTO momken.patient_profiles(user_id, full_name) VALUES($1::uuid, 'Non-demo patient')`, nonDemoUserID); err != nil {
