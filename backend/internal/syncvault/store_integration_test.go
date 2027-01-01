@@ -91,3 +91,75 @@ func TestPostgresEncryptedSyncLifecycle(t *testing.T) {
 		t.Fatalf("expected missing snapshot after delete, got %v", err)
 	}
 }
+
+func TestRevokeConsentSerializesWithSyncWrites(t *testing.T) {
+	url := os.Getenv("DATABASE_URL")
+	if url == "" {
+		t.Skip("DATABASE_URL is required for PostgreSQL integration test")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	db, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(4)
+
+	phone := fmt.Sprintf("+1555%07d", time.Now().UnixNano()%10000000)
+	var userID string
+	if err := db.QueryRowContext(ctx, "INSERT INTO momken.users(phone_e164) VALUES($1) RETURNING id::text", phone).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	defer db.ExecContext(context.Background(), "DELETE FROM momken.users WHERE id=$1", userID)
+
+	store := SQLStore{DB: db}
+	if _, err := store.GrantConsent(ctx, userID, "profile", "Personal encrypted backup", CurrentPolicyVersion); err != nil {
+		t.Fatal(err)
+	}
+
+	lockConn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lockConn.Close()
+	lockTx, err := lockConn.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lockTx.Rollback()
+	if _, err := lockTx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", userID+":profile"); err != nil {
+		t.Fatal(err)
+	}
+
+	started := make(chan struct{})
+	revoked := make(chan error, 1)
+	go func() {
+		close(started)
+		revoked <- store.RevokeConsent(ctx, userID, "profile")
+	}()
+	<-started
+	select {
+	case err := <-revoked:
+		t.Fatalf("revocation completed while the sync scope lock was held: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	if err := lockTx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-revoked:
+		if err != nil {
+			t.Fatalf("revoke after lock release: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("revocation did not finish after the sync scope lock was released")
+	}
+
+	payload := []byte("ciphertext")
+	_, err = store.Put(ctx, userID, "profile", "423e4567-e89b-12d3-a456-426614174000", 0, payload, digest(payload), CurrentPolicyVersion)
+	if !errors.Is(err, ErrConsentRequired) {
+		t.Fatalf("sync write after committed revocation must be rejected, got %v", err)
+	}
+}
