@@ -1,7 +1,6 @@
 package drugs
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -20,7 +19,7 @@ func parseAdminRoles(body []byte) ([]string, error) {
 	var in struct {
 		Roles []string `json:"roles"`
 	}
-	if err := json.Unmarshal(body, &in); err != nil || in.Roles == nil {
+	if err := strictAdminDecode(body, &in); err != nil || in.Roles == nil {
 		return nil, errors.New("roles must be an array")
 	}
 	if len(in.Roles) == 0 || len(in.Roles) > len(allowedAdminRoles) {
